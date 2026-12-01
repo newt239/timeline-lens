@@ -17,7 +17,6 @@ type Props = {
   layers: Layers;
 };
 
-/** 描画が重くならないよう、軌跡の点数が多いときは間引く */
 const MAX_PATH_POINTS = 20_000;
 
 const toTuple = (point: LatLng): LatLngTuple => [point.lat, point.lng];

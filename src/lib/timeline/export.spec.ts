@@ -12,7 +12,6 @@ describe("集計", () => {
   test("日・週・月単位で集計できる", () => {
     const filtered = filterByRange(entries, range);
     expect(aggregateByPeriod(filtered, "day")).toHaveLength(7);
-    // 2026-11-02 は月曜日なので 1 週にまとまる
     expect(aggregateByPeriod(filtered, "week").map((period) => period.key)).toEqual(["2026-11-02"]);
     expect(aggregateByPeriod(filtered, "month")).toHaveLength(1);
   });
@@ -37,7 +36,6 @@ describe("エクスポート", () => {
     expect(home).toBeDefined();
     expect(home?.coordinates).toBeUndefined();
     expect(document.visits?.some((visit) => visit.place === "自宅")).toBe(true);
-    // 自宅 (35.6595, 139.7005) を起点とする移動の座標は出さない
     expect(JSON.stringify(document.moves)).not.toContain("35.66,139.7");
   });
 

@@ -89,10 +89,7 @@ export const FileLoader = ({ onLoad }: Props) => {
           }}
         />
       </label>
-      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
-      <p role="alert" className="error">
-        {error}
-      </p>
+      <output className="error">{error}</output>
       <details>
         <summary>対応しているファイル</summary>
         <ul>

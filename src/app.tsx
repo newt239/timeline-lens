@@ -224,13 +224,8 @@ export const App = () => {
                   <option value="stay">滞在時間</option>
                 </select>
               </div>
-              <p className="muted small">棒や期間名をクリックすると、その期間に絞り込みます。</p>
-              <PeriodChart
-                periods={periods}
-                granularity={granularity}
-                metric={metric}
-                onSelect={selectPeriod}
-              />
+              <p className="muted small">表の期間名をクリックすると、その期間に絞り込みます。</p>
+              <PeriodChart periods={periods} granularity={granularity} metric={metric} />
               <PeriodTable periods={periods} granularity={granularity} onSelect={selectPeriod} />
             </section>
 

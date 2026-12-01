@@ -31,14 +31,10 @@ export type ExportOptions = {
   includeActivities: boolean;
   includePaths: boolean;
   includeCoordinates: boolean;
-  /** 座標の小数点以下の桁数 */
   coordinateDigits: number;
-  /** 旧形式に含まれる場所の名前・住所を出力するか */
   includePlaceNames: boolean;
-  /** 自宅・職場と判定された場所の座標と名前を伏せる */
   maskHomeWork: boolean;
   timePrecision: "hour" | "minute";
-  /** これより短い滞在は訪問一覧から除く (分) */
   minStayMinutes: number;
 };
 
@@ -107,14 +103,12 @@ const coordinates = (point: LatLng, options: ExportOptions): [number, number] =>
   return [rounded.lat, rounded.lng];
 };
 
-/** 丸めた結果、同じ座標が続く点を省く */
 const dedupePath = (points: [number, number][]) =>
   points.filter(
     (point, index) =>
       index === 0 || point[0] !== points[index - 1]?.[0] || point[1] !== points[index - 1]?.[1],
   );
 
-/** 自宅・職場を伏せる場合、その付近の座標を移動データからも出さない */
 const isNearMaskedPlace = (point: LatLng, masked: LatLng[]) =>
   masked.some(
     (place) => Math.abs(place.lat - point.lat) < 0.005 && Math.abs(place.lng - point.lng) < 0.005,

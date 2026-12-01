@@ -19,7 +19,6 @@ type UnknownRecord = Record<string, unknown>;
 const isRecord = (value: unknown): value is UnknownRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** ネストしたプロパティを安全にたどる */
 const dig = (value: unknown, ...keys: string[]): unknown => {
   let current = value;
   for (const key of keys) {
@@ -41,7 +40,6 @@ const asNumber = (value: unknown) => {
 
 const parseTime = (value: unknown) => {
   if (typeof value === "string") {
-    // 旧形式の古いファイルは startTimestampMs に数字文字列が入っている
     const time = /^\d+$/u.test(value) ? Number(value) : Date.parse(value);
     return Number.isNaN(time) ? undefined : time;
   }
@@ -76,7 +74,6 @@ const pathDistance = (points: LatLng[]) => {
 const compactPoints = (values: unknown[], pick: (value: unknown) => unknown) =>
   values.map((value) => parseLatLng(pick(value))).filter((point) => point !== undefined);
 
-/** 新形式 (端末上のタイムライン) の 1 セグメントを変換する。Android と iOS で座標や数値の表現が異なる */
 const parseSemanticSegment = (segment: unknown): TimelineEntry[] => {
   const start = parseTime(dig(segment, "startTime"));
   const end = parseTime(dig(segment, "endTime"));
@@ -237,15 +234,6 @@ export const detectFormat = (json: unknown): TimelineFormat | undefined => {
 
 export type ParseResult = { entries: TimelineEntry[]; format: TimelineFormat };
 
-/**
- * タイムラインのエクスポート JSON を共通の形式に変換する
- *
- * 対応形式:
- *
- * - 端末上のタイムライン (Android の「タイムライン データをエクスポート」で得られる `semanticSegments`)
- * - 端末上のタイムライン (iOS のエクスポートで得られるセグメントの配列)
- * - 旧 Google Takeout の「Semantic Location History」の月別ファイル (`timelineObjects`)
- */
 export const parseTimeline = (json: unknown): ParseResult => {
   const format = detectFormat(json);
   if (format === "legacy") {
@@ -264,7 +252,6 @@ export const parseTimeline = (json: unknown): ParseResult => {
 
 const entryKey = (entry: TimelineEntry) => `${entry.kind}:${entry.start}:${entry.end}`;
 
-/** 複数ファイルを読み込んだときに重複を取り除き、開始時刻順に並べる */
 export const mergeEntries = (...lists: TimelineEntry[][]) => {
   const unique = new Map<string, TimelineEntry>();
   for (const list of lists) {

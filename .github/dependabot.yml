@@ -9,8 +9,6 @@ updates:
     cooldown:
       default-days: 7
     target-branch: "main"
-    # vite-plus は pnpm-workspace.yaml の catalog にある vite (vite-plus-core) と同じ版にそろえる必要があるが、
-    # Dependabot は npm: エイリアスを更新できず、ビルドが壊れる。手元で `vp migrate` を使って更新する
     ignore:
       - dependency-name: "vite-plus"
       - dependency-name: "vite"
