@@ -26,11 +26,9 @@ export type PlaceStats = {
   semanticType: SemanticType;
   visitCount: number;
   stayMs: number;
-  /** 滞在時間の長い順につけた匿名の番号 (P1, P2, ...) */
   alias: string;
 };
 
-/** 同じ場所とみなすキー。placeId がなければ座標を約 10m 単位に丸めて使う */
 export const placeKey = (visit: Visit) =>
   visit.placeId ?? `${visit.location.lat.toFixed(4)},${visit.location.lng.toFixed(4)}`;
 
@@ -50,7 +48,6 @@ const emptyPeriod = (key: string): PeriodStats => ({
   visitCount: 0,
 });
 
-/** 開始時刻の属する期間ごとに集計する。日付をまたぐ滞在・移動は開始日に計上する */
 export const aggregateByPeriod = (entries: TimelineEntry[], granularity: Granularity) => {
   const periods = new Map<string, PeriodStats>();
   const places = new Map<string, Set<string>>();
@@ -106,7 +103,6 @@ export const summarize = (periods: PeriodStats[]) => {
   return total;
 };
 
-/** 訪問した場所を滞在時間の長い順に並べ、匿名の番号を振る */
 export const rankPlaces = (entries: TimelineEntry[]): PlaceStats[] => {
   const places = new Map<string, Omit<PlaceStats, "alias">>();
   for (const entry of entries) {
@@ -139,7 +135,6 @@ export const rankPlaces = (entries: TimelineEntry[]): PlaceStats[] => {
     .map((place, index) => ({ ...place, alias: `P${index + 1}` }));
 };
 
-/** 期間内で最も多く使った移動手段 (距離ベース) */
 export const mainActivity = (byActivity: Record<string, ActivityTotals>) =>
   Object.entries(byActivity).toSorted(
     ([, a], [, b]) => b.distanceMeters - a.distanceMeters,

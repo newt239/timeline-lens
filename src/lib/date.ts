@@ -2,25 +2,21 @@ export type Granularity = "day" | "week" | "month";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-/** ブラウザのタイムゾーンでの日付キー (YYYY-MM-DD) */
 export const toDateKey = (time: number | Date) => {
   const date = new Date(time);
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
-/** 日付キーの 0 時 (ブラウザのタイムゾーン) の epoch ミリ秒 */
 export const startOfDateKey = (key: string) => {
   const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
   return new Date(year, month - 1, day).getTime();
 };
 
-/** 日付キーの翌日 0 時の epoch ミリ秒 */
 export const endOfDateKey = (key: string) => {
   const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
   return new Date(year, month - 1, day + 1).getTime();
 };
 
-/** 集計単位ごとの期間キー。週は月曜始まりで、その週の月曜の日付をキーにする */
 export const toPeriodKey = (time: number, granularity: Granularity) => {
   const date = new Date(time);
   if (granularity === "month") {
@@ -33,7 +29,6 @@ export const toPeriodKey = (time: number, granularity: Granularity) => {
   return toDateKey(date);
 };
 
-/** 期間キーが表す日付範囲 [from, to] (どちらも日付キー) */
 export const periodRange = (key: string, granularity: Granularity) => {
   if (granularity === "month") {
     const [year = 0, month = 1] = key.split("-").map(Number);

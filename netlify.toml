@@ -2,9 +2,6 @@
 command = "pnpm run build"
 publish = "dist"
 
-# タイムラインデータを外部に送らないことをブラウザ側でも強制する。
-# connect-src を 'self' に限定し、fetch / XHR / WebSocket で他オリジンへ送信できないようにする。
-# 地図タイルの画像だけは OpenStreetMap から読み込む。
 [[headers]]
 for = "/*"
 [headers.values]

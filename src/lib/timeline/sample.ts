@@ -1,5 +1,3 @@
-/** 動作確認用のサンプルデータ。Android の「タイムライン データをエクスポート」と同じ形式で、 東京近辺の架空の 3 週間分の滞在と移動を生成する。 */
-
 type Place = { lat: number; lng: number; semanticType: string; placeId: string };
 
 const PLACES: Place[] = [
@@ -12,17 +10,15 @@ const PLACES: Place[] = [
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-/** 日本時間の壁時計を UTC として持った Date を、+09:00 付きの ISO 文字列にする */
 const isoWithOffset = (date: Date) =>
   `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:00.000+09:00`;
 
 const latLngText = (lat: number, lng: number) => `${lat.toFixed(7)}°, ${lng.toFixed(7)}°`;
 
-/** シード付きの擬似乱数 (mulberry32) */
 const createRandom = (seed: number) => {
   let state = seed;
   return () => {
-    state = (state + 0x6D_2B_79_F5) | 0;
+    state = (state + 1_831_565_813) | 0;
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);

@@ -3,7 +3,6 @@ import { expect, test, vi } from "vite-plus/test";
 
 import { App } from "#/app";
 
-// Jsdom では Leaflet の地図を描画できないため、地図コンポーネントは差し替える
 vi.mock("#/components/timeline-map", () => ({ TimelineMap: () => null }));
 
 test("サンプルデータを読み込むと統計とエクスポートが表示される", async () => {

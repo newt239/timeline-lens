@@ -9,6 +9,9 @@ updates:
     cooldown:
       default-days: 7
     target-branch: "main"
+    ignore:
+      - dependency-name: "vite-plus"
+      - dependency-name: "vite"
     groups:
       all-dependencies:
         patterns:

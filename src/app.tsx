@@ -42,7 +42,9 @@ export const App = () => {
     setRange(fullRange);
   };
 
-  const selectPeriod = (key: string) =>{  setRange(periodRange(key, granularity)); };
+  const selectPeriod = (key: string) => {
+    setRange(periodRange(key, granularity));
+  };
 
   return (
     <>
@@ -68,7 +70,9 @@ export const App = () => {
                   value={range.from}
                   min={dataset.fullRange.from}
                   max={range.to}
-                  onChange={(event) =>{  setRange({ ...range, from: event.currentTarget.value }); }}
+                  onChange={(event) => {
+                    setRange({ ...range, from: event.currentTarget.value });
+                  }}
                 />
               </label>
               <label>
@@ -78,14 +82,18 @@ export const App = () => {
                   value={range.to}
                   min={range.from}
                   max={dataset.fullRange.to}
-                  onChange={(event) =>{  setRange({ ...range, to: event.currentTarget.value }); }}
+                  onChange={(event) => {
+                    setRange({ ...range, to: event.currentTarget.value });
+                  }}
                 />
               </label>
               <label>
                 集計単位
                 <select
                   value={granularity}
-                  onChange={(event) =>{  setGranularity(event.currentTarget.value as Granularity); }}
+                  onChange={(event) => {
+                    setGranularity(event.currentTarget.value as Granularity);
+                  }}
                 >
                   {Object.entries(GRANULARITY_LABELS).map(([value, label]) => (
                     <option key={value} value={value}>
@@ -97,11 +105,19 @@ export const App = () => {
               <button
                 type="button"
                 className="secondary"
-                onClick={() =>{  setRange(dataset.fullRange); }}
+                onClick={() => {
+                  setRange(dataset.fullRange);
+                }}
               >
                 全期間
               </button>
-              <button type="button" className="secondary" onClick={() =>{  setDataset(undefined); }}>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setDataset(undefined);
+                }}
+              >
                 別のファイルを読み込む
               </button>
             </section>
@@ -141,9 +157,9 @@ export const App = () => {
                         <input
                           type="checkbox"
                           checked={layers[key]}
-                          onChange={(event) =>{ 
-                            setLayers({ ...layers, [key]: event.currentTarget.checked }); }
-                          }
+                          onChange={(event) => {
+                            setLayers({ ...layers, [key]: event.currentTarget.checked });
+                          }}
                         />
                         {label}
                       </label>
@@ -200,21 +216,16 @@ export const App = () => {
                 <select
                   aria-label="グラフの指標"
                   value={metric}
-                  onChange={(event) =>{ 
-                    setMetric(event.currentTarget.value === "stay" ? "stay" : "distance"); }
-                  }
+                  onChange={(event) => {
+                    setMetric(event.currentTarget.value === "stay" ? "stay" : "distance");
+                  }}
                 >
                   <option value="distance">移動距離</option>
                   <option value="stay">滞在時間</option>
                 </select>
               </div>
-              <p className="muted small">棒や期間名をクリックすると、その期間に絞り込みます。</p>
-              <PeriodChart
-                periods={periods}
-                granularity={granularity}
-                metric={metric}
-                onSelect={selectPeriod}
-              />
+              <p className="muted small">表の期間名をクリックすると、その期間に絞り込みます。</p>
+              <PeriodChart periods={periods} granularity={granularity} metric={metric} />
               <PeriodTable periods={periods} granularity={granularity} onSelect={selectPeriod} />
             </section>
 

@@ -9,12 +9,11 @@ type Props = {
   periods: PeriodStats[];
   granularity: Granularity;
   metric: Metric;
-  onSelect: (key: string) => void;
 };
 
 const HEIGHT = 160;
 
-export const PeriodChart = ({ periods, granularity, metric, onSelect }: Props) => {
+export const PeriodChart = ({ periods, granularity, metric }: Props) => {
   const values = periods.map((period) =>
     metric === "distance" ? period.distanceMeters : period.stayMs,
   );
@@ -41,13 +40,7 @@ export const PeriodChart = ({ periods, granularity, metric, onSelect }: Props) =
           const label = periodLabel(period.key, granularity);
           const text = metric === "distance" ? formatDistance(value) : formatDuration(value);
           return (
-            // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
-            <g
-              key={period.key}
-              className="bar"
-              onClick={() =>{  onSelect(period.key); }}
-              transform={`translate(${index * (barWidth + gap)}, 0)`}
-            >
+            <g key={period.key} transform={`translate(${index * (barWidth + gap)}, 0)`}>
               <title>{`${label}: ${text}`}</title>
               <rect x={0} y={0} width={barWidth} height={HEIGHT} fill="transparent" />
               <rect x={0} y={HEIGHT - height} width={barWidth} height={height} rx={2} />

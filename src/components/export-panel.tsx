@@ -81,7 +81,9 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
                 type="checkbox"
                 checked={options[key]}
                 disabled={requires ? !options[requires] : false}
-                onChange={(event) =>{  update({ [key]: event.currentTarget.checked }); }}
+                onChange={(event) => {
+                  update({ [key]: event.currentTarget.checked });
+                }}
               />
               {label}
             </label>
@@ -94,7 +96,9 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
             <select
               value={options.coordinateDigits}
               disabled={!options.includeCoordinates}
-              onChange={(event) =>{  update({ coordinateDigits: Number(event.currentTarget.value) }); }}
+              onChange={(event) => {
+                update({ coordinateDigits: Number(event.currentTarget.value) });
+              }}
             >
               {Object.entries(DIGIT_LABELS).map(([digits, label]) => (
                 <option key={digits} value={digits}>
@@ -107,11 +111,11 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
             時刻
             <select
               value={options.timePrecision}
-              onChange={(event) =>{ 
+              onChange={(event) => {
                 update({
                   timePrecision: event.currentTarget.value === "minute" ? "minute" : "hour",
-                }); }
-              }
+                });
+              }}
             >
               <option value="hour">時間単位</option>
               <option value="minute">分単位</option>
@@ -122,7 +126,9 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
             <select
               value={options.minStayMinutes}
               disabled={!options.includeVisits}
-              onChange={(event) =>{  update({ minStayMinutes: Number(event.currentTarget.value) }); }}
+              onChange={(event) => {
+                update({ minStayMinutes: Number(event.currentTarget.value) });
+              }}
             >
               {[0, 10, 30, 60].map((minutes) => (
                 <option key={minutes} value={minutes}>
@@ -135,7 +141,9 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
             よく滞在した場所
             <select
               value={options.topPlaceCount}
-              onChange={(event) =>{  update({ topPlaceCount: Number(event.currentTarget.value) }); }}
+              onChange={(event) => {
+                update({ topPlaceCount: Number(event.currentTarget.value) });
+              }}
             >
               {[0, 5, 10, 20].map((count) => (
                 <option key={count} value={count}>
@@ -148,9 +156,9 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
             形式
             <select
               value={options.format}
-              onChange={(event) =>{ 
-                update({ format: event.currentTarget.value === "json" ? "json" : "markdown" }); }
-              }
+              onChange={(event) => {
+                update({ format: event.currentTarget.value === "json" ? "json" : "markdown" });
+              }}
             >
               <option value="markdown">Markdown</option>
               <option value="json">JSON</option>
@@ -163,7 +171,9 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
         <button
           type="button"
           onClick={() => {
-            void navigator.clipboard.writeText(text).then(() =>{  setCopied(true); });
+            void navigator.clipboard.writeText(text).then(() => {
+              setCopied(true);
+            });
           }}
         >
           {copied ? "コピーしました" : "クリップボードにコピー"}
@@ -171,13 +181,13 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
         <button
           type="button"
           className="secondary"
-          onClick={() =>{ 
+          onClick={() => {
             download(
               text,
               filename,
               options.format === "json" ? "application/json" : "text/markdown",
-            ); }
-          }
+            );
+          }}
         >
           ダウンロード
         </button>

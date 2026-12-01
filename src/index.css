@@ -262,16 +262,8 @@ textarea {
   fill: var(--muted);
 }
 
-.bar {
-  cursor: pointer;
-}
-
-.bar rect:last-of-type {
+.chart-scroll rect:last-of-type {
   fill: var(--accent);
-}
-
-.bar:hover rect:last-of-type {
-  opacity: 0.7;
 }
 
 table {
