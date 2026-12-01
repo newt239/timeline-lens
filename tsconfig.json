@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "incremental": true,
+    "target": "esnext",
+    "jsx": "react-jsx",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "paths": {
+      "#/*": ["./src/*"],
+      "vite": ["./node_modules/vite-plus/dist/index.d.ts"] // @vitejs/plugin-react の Plugin 型を vite-plus と同一宣言に解決する
+    },
+    "types": ["node"],
+    "resolveJsonModule": true,
+    "allowJs": false,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true, // ファイル名の大文字・小文字の不一致によるバグを防ぐ
+    "noUncheckedIndexedAccess": true, // インデックスアクセスの型安全を強制
+    "noEmit": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "tests", "vite.config.ts"],
+  "exclude": ["node_modules"]
+}

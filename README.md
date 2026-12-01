@@ -1,0 +1,82 @@
+# Timeline Lens
+
+Google マップのタイムラインのエクスポートをブラウザの中だけで解析し、日・週・月単位の統計と地図で振り返るツールです。AI に相談するときに、期間・項目・座標の精度を絞った要約だけを Markdown か JSON で書き出せます。
+
+## プライバシー
+
+- ファイルは `File.text()` でブラウザに読み込み、すべてクライアントサイドで解析します。サーバーや外部 API にデータを送る処理はありません
+- 本番では `netlify.toml` の Content-Security-Policy で `connect-src 'self'` を指定し、他オリジンへの通信をブラウザ側でも禁止しています
+- 例外は地図タイルの画像で、表示中の範囲のタイルを OpenStreetMap (`tile.openstreetmap.org`) から取得します
+- 読み込んだデータは保存せず、ページを閉じると消えます
+
+## 対応しているファイル
+
+| 形式                         | 入手方法                                                                                                  | 備考                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 端末のタイムライン (Android) | 設定 → 位置情報 → 位置情報サービス → タイムライン →「タイムライン データをエクスポート」(`Timeline.json`) | `semanticSegments` を使用。場所の名前は含まれない        |
+| 端末のタイムライン (iOS)     | Google マップのタイムライン設定からエクスポート                                                           | セグメントの配列                                         |
+| Takeout (旧形式)             | Google Takeout の `Semantic Location History/年/年_月.json`                                               | 複数ファイルをまとめて読み込める。名前・住所・経路を含む |
+
+`Records.json` (生の位置履歴) には未対応です。
+
+## 機能
+
+- 期間 (開始日・終了日) と集計単位 (日・週・月) の切り替え
+- 訪問件数・滞在時間・移動距離・移動時間の合計、期間ごとのグラフと表 (クリックでその期間に絞り込み)
+- Leaflet + OpenStreetMap の地図に滞在・移動・軌跡を描画
+- よく滞在した場所、移動手段ごとの距離と時間
+- AI 向けエクスポート
+  - 含める項目: 期間別統計 / 滞在一覧 / 移動一覧 / 座標 / 経路 / 場所の名前
+  - 座標の丸め (小数 1〜5 桁)、時刻の粒度 (時間・分)、短い滞在の除外
+  - 自宅・職場と判定された場所の座標と名前を伏せる (既定でオン)
+  - 場所は滞在時間順の匿名 ID (P1, P2, ...) で表す
+  - Markdown / JSON、クリップボードへのコピーとダウンロード
+
+日付はブラウザのタイムゾーンで区切り、日付をまたぐ滞在・移動は開始日に計上します。
+
+## 技術スタック
+
+- [Vite+](https://viteplus.dev/) (Vite / Vitest / Oxlint / Oxfmt)
+- React 19 / TypeScript
+- [Leaflet](https://leafletjs.com/) + [React Leaflet](https://react-leaflet.js.org/)、地図は OpenStreetMap
+- ホスティングは Netlify (静的サイト)
+
+[newt239/vite-react-template](https://github.com/newt239/vite-react-template) をもとに、Void (Cloudflare Workers / D1 / KV) の部分を外して静的 SPA にしています。
+
+## 開発
+
+Node.js のバージョンは `package.json` の `devEngines.runtime` で固定しており、`pnpm run` 経由なら自動で取得されます。
+
+```bash
+pnpm install
+pnpm run dev
+```
+
+画面の「サンプルデータで試す」で、架空の 3 週間分のデータを読み込めます。
+
+## デプロイ (Netlify)
+
+リポジトリを Netlify にインポートすると `netlify.toml` の設定でビルドされます (`pnpm run build` → `dist`)。
+
+## ディレクトリ構成
+
+| パス                | 内容                                                                     |
+| ------------------- | ------------------------------------------------------------------------ |
+| `src/lib/timeline/` | 各形式の解析 (`parse.ts`)、集計 (`stats.ts`)、エクスポート (`export.ts`) |
+| `src/lib/date.ts`   | 日付キー・期間・表示の整形                                               |
+| `src/lib/geo.ts`    | 座標の解析・距離計算・丸め                                               |
+| `src/components/`   | 画面のコンポーネント                                                     |
+
+## コマンド
+
+| コマンド                         | 内容                               |
+| -------------------------------- | ---------------------------------- |
+| `pnpm run dev`                   | 開発サーバーを起動                 |
+| `pnpm run build`                 | プロダクションビルド               |
+| `pnpm run preview`               | ビルド成果物のプレビュー           |
+| `pnpm run typecheck`             | 型チェック                         |
+| `pnpm run lint` / `lint:fix`     | Oxlint によるリント                |
+| `pnpm run format` / `format:fix` | Oxfmt によるフォーマット           |
+| `pnpm run test` / `test:watch`   | Vitest によるテスト                |
+| `pnpm run knip`                  | 未使用の依存・エクスポート検出     |
+| `pnpm run codecheck`             | 上記チェックの一括実行 (CI と同等) |
