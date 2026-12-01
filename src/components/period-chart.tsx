@@ -45,7 +45,9 @@ export const PeriodChart = ({ periods, granularity, metric, onSelect }: Props) =
             <g
               key={period.key}
               className="bar"
-              onClick={() =>{  onSelect(period.key); }}
+              onClick={() => {
+                onSelect(period.key);
+              }}
               transform={`translate(${index * (barWidth + gap)}, 0)`}
             >
               <title>{`${label}: ${text}`}</title>

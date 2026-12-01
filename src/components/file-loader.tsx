@@ -67,7 +67,9 @@ export const FileLoader = ({ onLoad }: Props) => {
           event.preventDefault();
           setIsDragging(true);
         }}
-        onDragLeave={() =>{  setIsDragging(false); }}
+        onDragLeave={() => {
+          setIsDragging(false);
+        }}
         onDrop={(event) => {
           event.preventDefault();
           setIsDragging(false);

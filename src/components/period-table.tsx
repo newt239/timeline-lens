@@ -31,7 +31,13 @@ export const PeriodTable = ({ periods, granularity, onSelect }: Props) => (
           return (
             <tr key={period.key}>
               <th scope="row">
-                <button type="button" className="link" onClick={() =>{  onSelect(period.key); }}>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    onSelect(period.key);
+                  }}
+                >
                   {periodLabel(period.key, granularity)}
                 </button>
               </th>
