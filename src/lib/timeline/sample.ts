@@ -22,7 +22,7 @@ const latLngText = (lat: number, lng: number) => `${lat.toFixed(7)}°, ${lng.toF
 const createRandom = (seed: number) => {
   let state = seed;
   return () => {
-    state = (state + 0x6D_2B_79_F5) | 0;
+    state = (state + 1_831_565_813) | 0;
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
