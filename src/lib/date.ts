@@ -21,9 +21,10 @@ const dateOfKey = (key: string, dayOffset = 0) => {
   return new Date(year, month - 1, day + dayOffset);
 };
 
-export const startOfDateKey = (key: string) => dateOfKey(key).getTime();
-
-export const endOfDateKey = (key: string) => dateOfKey(key, 1).getTime();
+export const rangeBounds = ({ from, to }: DateRange) => ({
+  end: dateOfKey(to, 1).getTime(),
+  start: dateOfKey(from).getTime(),
+});
 
 export const toPeriodKey = (time: number, granularity: Granularity) => {
   const date = new Date(time);
@@ -66,7 +67,7 @@ export const shortcutRange = (
 };
 
 const isDateKey = (value: string | null): value is string =>
-  value !== null && toDateKey(startOfDateKey(value)) === value;
+  value !== null && toDateKey(dateOfKey(value)) === value;
 
 export const parseRange = (from: string | null, to: string | null, fullRange: DateRange) =>
   isDateKey(from) && isDateKey(to) && fullRange.from <= from && from <= to && to <= fullRange.to
@@ -102,9 +103,10 @@ export const shortPeriodLabel = (key: string, granularity: Granularity) => {
   return `${formatDateKey(key, false)}(${weekday})${granularity === "week" ? "〜" : ""}`;
 };
 
-const timeFormatter = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit" });
-
-export const formatTime = (time: number) => timeFormatter.format(time);
+export const { format: formatTime } = new Intl.DateTimeFormat("ja-JP", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
 
 export const distanceParts = (meters: number): ValueUnit[] =>
   meters >= 1000

@@ -5,10 +5,9 @@ import { Spinner } from "@heroui/react";
 import { setSearchParams } from "#/lib/router";
 import {
   clearStoredDataset,
-  loadDatasetMeta,
+  loadStoredSource,
   memorySource,
   saveDataset,
-  storedSource,
 } from "#/lib/timeline/storage";
 import { Workspace } from "#/workspace";
 
@@ -18,8 +17,7 @@ export type RestoredDataset = { source?: DatasetSource; error?: string };
 
 const restoreDataset = async (): Promise<RestoredDataset> => {
   try {
-    const meta = await loadDatasetMeta();
-    return { source: meta && storedSource(meta) };
+    return { source: await loadStoredSource() };
   } catch {
     return { error: "保存したデータを読み出せませんでした。" };
   }

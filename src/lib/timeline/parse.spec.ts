@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 
+import { createSampleTimeline } from "#/features/loader/sample";
 import { createTimelineExtractor } from "#/lib/timeline/parse";
-import { createSampleTimeline } from "#/lib/timeline/sample";
 
 const extract = (json: unknown, chunkSize = Number.POSITIVE_INFINITY) => {
   const text = JSON.stringify(json);

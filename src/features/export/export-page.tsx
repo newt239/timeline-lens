@@ -23,7 +23,6 @@ export const ExportPage = ({ records, range }: Props) => {
   const excludedKeys = params.has("exclude")
     ? params.getAll("exclude").filter(Boolean)
     : ["rawSignals.wifiScan"];
-  const excluded = new Set(excludedKeys);
   const pretty = params.get("pretty") === "on";
   const [copied, setCopied] = useState(false);
 
@@ -79,7 +78,7 @@ export const ExportPage = ({ records, range }: Props) => {
                   key={path}
                   className="py-1"
                   style={{ paddingLeft: `${depth * 1.25}rem` }}
-                  isSelected={!excluded.has(path)}
+                  isSelected={!excludedKeys.includes(path)}
                   isDisabled={isParentExcluded}
                   onChange={(isSelected) => {
                     toggle(path, isSelected);

@@ -1,18 +1,19 @@
 import "fake-indexeddb/auto";
 import { expect, test } from "vite-plus/test";
 
-import { startOfDateKey } from "#/lib/date";
 import {
   clearStoredDataset,
-  loadDatasetMeta,
+  loadStoredSource,
   memorySource,
   saveDataset,
-  storedSource,
 } from "#/lib/timeline/storage";
 
 import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
 
-const day = (key: string, hours = 0) => startOfDateKey(key) + hours * 3_600_000;
+const day = (key: string, hours = 0) => {
+  const [year = 0, month = 1, date = 1] = key.split("-").map(Number);
+  return new Date(year, month - 1, date, hours).getTime();
+};
 
 const entries: TimelineEntry[] = [
   {
@@ -54,25 +55,23 @@ const records = [
 ];
 
 test("種類ごとに保存し、期間で絞り込んで読み出す", async () => {
-  expect(await loadDatasetMeta()).toBeUndefined();
+  expect(await loadStoredSource()).toBeUndefined();
 
   await saveDataset({ entries, records });
-  const meta = await loadDatasetMeta();
-  expect(meta?.fullRange).toStrictEqual({ from: "2026-11-02", to: "2026-11-05" });
-
-  if (!meta) {
-    throw new Error("meta がありません");
+  const source = await loadStoredSource();
+  if (!source) {
+    throw new Error("保存したデータがありません");
   }
-  const source = storedSource(meta);
+  expect(source.fullRange).toStrictEqual({ from: "2026-11-02", to: "2026-11-05" });
   const result = await source.query({ from: "2026-11-02", to: "2026-11-03" });
   expect(result?.entries.map((entry) => entry.kind)).toStrictEqual(["visit", "activity"]);
   expect(result?.records).toStrictEqual([records[0]]);
 
-  const all = await source.query(meta.fullRange);
+  const all = await source.query(source.fullRange);
   expect(all?.entries).toStrictEqual(entries);
 
   await clearStoredDataset();
-  expect(await loadDatasetMeta()).toBeUndefined();
+  expect(await loadStoredSource()).toBeUndefined();
 });
 
 test("メモリ上のデータも同じ条件で絞り込む", async () => {

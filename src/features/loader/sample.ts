@@ -8,10 +8,8 @@ const PLACES: Place[] = [
   { lat: 35.6284, lng: 139.7387, placeId: "sample-gym", semanticType: "UNKNOWN" },
 ];
 
-const pad = (value: number) => String(value).padStart(2, "0");
-
 const isoWithOffset = (date: Date) =>
-  `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:00.000+09:00`;
+  date.toISOString().replace(/:\d{2}\.\d{3}Z$/u, ":00.000+09:00");
 
 const latLngText = (lat: number, lng: number) => `${lat.toFixed(7)}°, ${lng.toFixed(7)}°`;
 

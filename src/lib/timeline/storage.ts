@@ -1,4 +1,4 @@
-import { endOfDateKey, startOfDateKey, toDateKey } from "#/lib/date";
+import { rangeBounds, toDateKey } from "#/lib/date";
 
 import type { DateRange } from "#/lib/date";
 import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
@@ -115,16 +115,6 @@ export const saveDataset = async ({ entries, records }: StoredDataset) => {
   });
 };
 
-export const loadDatasetMeta = async () =>
-  isAvailable()
-    ? runTransaction(["meta"], "readonly", (transaction) => {
-        const request = transaction.objectStore("meta").get("dataset") as IDBRequest<
-          DatasetMeta | undefined
-        >;
-        return () => request.result;
-      })
-    : undefined;
-
 export const clearStoredDataset = async () => {
   if (isAvailable()) {
     await runTransaction(ALL_STORES, "readwrite", clearStores);
@@ -135,7 +125,7 @@ const byStart = (a: { start: number; end: number }, b: { start: number; end: num
   a.start - b.start || a.end - b.end;
 
 const cachedQuery = (
-  query: (range: DateRange) => Promise<StoredDataset>,
+  query: (bounds: { start: number; end: number }) => Promise<StoredDataset>,
 ): DatasetSource["query"] => {
   const cache = new Map<string, PromiseLike<StoredDataset | null>>();
   return (range) => {
@@ -144,7 +134,7 @@ const cachedQuery = (
     if (cached) {
       return cached;
     }
-    const promise = query(range).catch(() => null);
+    const promise = query(rangeBounds(range)).catch(() => null);
     cache.set(key, promise);
     if (cache.size > 4) {
       cache.delete(cache.keys().next().value ?? key);
@@ -155,39 +145,47 @@ const cachedQuery = (
 
 export const memorySource = ({ entries, records }: StoredDataset): DatasetSource => ({
   fullRange: datasetRange(entries),
-  query: cachedQuery(async (range) => {
-    const from = startOfDateKey(range.from);
-    const to = endOfDateKey(range.to);
-    return {
-      entries: entries.filter((entry) => entry.start >= from && entry.start < to),
-      records: records.filter((record) => record.start < to && record.end >= from),
-    };
-  }),
+  query: cachedQuery(async ({ start, end }) => ({
+    entries: entries.filter((entry) => entry.start >= start && entry.start < end),
+    records: records.filter((record) => record.start < end && record.end >= start),
+  })),
 });
 
-export const storedSource = (meta: DatasetMeta): DatasetSource => ({
-  fullRange: meta.fullRange,
-  query: cachedQuery(async (range) => {
-    const from = startOfDateKey(range.from);
-    const to = endOfDateKey(range.to);
-    return runTransaction(DATA_STORES, "readonly", (transaction) => {
-      const entryRequests = Object.values(ENTRY_STORES).map(
-        (name) =>
-          transaction
-            .objectStore(name)
-            .index("start")
-            .getAll(IDBKeyRange.bound(from, to, false, true)) as IDBRequest<TimelineEntry[]>,
-      );
-      const recordRequest = transaction
-        .objectStore("records")
-        .index("start")
-        .getAll(IDBKeyRange.bound(from - meta.maxRecordSpanMs, to, false, true)) as IDBRequest<
-        RawRecord[]
-      >;
-      return () => ({
-        entries: entryRequests.flatMap((request) => request.result).toSorted(byStart),
-        records: recordRequest.result.filter((record) => record.end >= from).toSorted(byStart),
-      });
-    });
-  }),
-});
+export const loadStoredSource = async () => {
+  if (!isAvailable()) {
+    return;
+  }
+  const meta = await runTransaction(["meta"], "readonly", (transaction) => {
+    const request = transaction.objectStore("meta").get("dataset") as IDBRequest<
+      DatasetMeta | undefined
+    >;
+    return () => request.result;
+  });
+  if (!meta) {
+    return;
+  }
+  return {
+    fullRange: meta.fullRange,
+    query: cachedQuery(async ({ start, end }) =>
+      runTransaction(DATA_STORES, "readonly", (transaction) => {
+        const entryRequests = Object.values(ENTRY_STORES).map(
+          (name) =>
+            transaction
+              .objectStore(name)
+              .index("start")
+              .getAll(IDBKeyRange.bound(start, end, false, true)) as IDBRequest<TimelineEntry[]>,
+        );
+        const recordRequest = transaction
+          .objectStore("records")
+          .index("start")
+          .getAll(IDBKeyRange.bound(start - meta.maxRecordSpanMs, end, false, true)) as IDBRequest<
+          RawRecord[]
+        >;
+        return () => ({
+          entries: entryRequests.flatMap((request) => request.result).toSorted(byStart),
+          records: recordRequest.result.filter((record) => record.end >= start).toSorted(byStart),
+        });
+      }),
+    ),
+  } satisfies DatasetSource;
+};

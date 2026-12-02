@@ -157,15 +157,6 @@ export const positionAt = (route: Route, clock: number): RoutePosition | undefin
   };
 };
 
-export const zoomForSpan = (meters: number, lat: number, viewportPx: number) => {
-  if (meters <= 0) {
-    return 17;
-  }
-  const metersPerPixel = meters / (viewportPx * 0.45);
-  const zoom = Math.log2((156_543.033_92 * Math.cos((lat * Math.PI) / 180)) / metersPerPixel);
-  return Math.min(17, Math.max(4, zoom));
-};
-
 export const targetCamera = (
   route: Route,
   clock: number,
@@ -185,7 +176,14 @@ export const targetCamera = (
       span = Math.max(span, 2 * haversineMeters(position.point, sample.point));
     }
   }
-  return { center: position.point, zoom: zoomForSpan(span, position.point.lat, viewportPx) };
+  const metersPerPixel = span / (viewportPx * 0.45);
+  const zoom =
+    span > 0
+      ? Math.log2(
+          (156_543.033_92 * Math.cos((position.point.lat * Math.PI) / 180)) / metersPerPixel,
+        )
+      : 17;
+  return { center: position.point, zoom: Math.min(17, Math.max(4, zoom)) };
 };
 
 export const stepCamera = (

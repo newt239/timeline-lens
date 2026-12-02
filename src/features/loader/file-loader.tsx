@@ -4,8 +4,8 @@ import { Alert, Button, Card, Disclosure, Label, ProgressBar } from "@heroui/rea
 import { FlaskIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 
 import { loadTimelineFiles } from "#/features/loader/load-files";
+import { createSampleTimeline } from "#/features/loader/sample";
 import { createTimelineExtractor } from "#/lib/timeline/parse";
-import { createSampleTimeline } from "#/lib/timeline/sample";
 
 import type { LoadProgress } from "#/features/loader/read-files";
 import type { StoredDataset } from "#/lib/timeline/storage";

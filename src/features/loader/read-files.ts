@@ -20,8 +20,6 @@ export const EMPTY_FILE_MESSAGE =
 export const UNSUPPORTED_FORMAT_MESSAGE =
   "対応していない形式です。タイムラインのエクスポート (Timeline.json) か、Takeout の Semantic Location History の JSON を選んでください。";
 
-const CHUNK_BYTES = 4 * 1024 * 1024;
-
 const readChunk = async (blob: Blob) => {
   try {
     if (typeof blob.arrayBuffer === "function") {
@@ -39,22 +37,6 @@ const readChunk = async (blob: Blob) => {
     });
   } catch {
     throw new Error(READ_FAILED_MESSAGE);
-  }
-};
-
-export const streamFileText = async (
-  file: Pick<Blob, "size" | "slice">,
-  onChunk: (text: string, loadedBytes: number) => void,
-) => {
-  const decoder = new TextDecoder();
-  for (let offset = 0; offset < file.size; offset += CHUNK_BYTES) {
-    const end = Math.min(offset + CHUNK_BYTES, file.size);
-    const buffer = await readChunk(file.slice(offset, end));
-    onChunk(decoder.decode(new Uint8Array(buffer), { stream: true }), end);
-  }
-  const rest = decoder.decode();
-  if (rest) {
-    onChunk(rest, file.size);
   }
 };
 
@@ -81,20 +63,24 @@ export const readTimelineFiles = async (
     const extractor = createTimelineExtractor();
     let result: ReturnType<typeof extractor.end>;
     try {
-      await streamFileText(file, (text, loaded) => {
-        extractor.write(text);
+      const decoder = new TextDecoder();
+      for (let offset = 0; offset < file.size; offset += 4 * 1024 * 1024) {
+        const end = Math.min(offset + 4 * 1024 * 1024, file.size);
+        const buffer = await readChunk(file.slice(offset, end));
+        extractor.write(decoder.decode(new Uint8Array(buffer), { stream: true }));
         const now = Date.now();
         if (now - lastPostedAt >= 100) {
           lastPostedAt = now;
           onProgress({
             fileCount: files.length,
             fileIndex,
-            loadedBytes: doneBytes + loaded,
+            loadedBytes: doneBytes + end,
             phase: "read",
             totalBytes,
           });
         }
-      });
+      }
+      extractor.write(decoder.decode());
       result = extractor.end();
     } catch (error) {
       throw new Error(`${file.name}: ${toErrorMessage(error)}`, { cause: error });
