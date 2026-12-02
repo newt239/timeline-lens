@@ -66,3 +66,43 @@ export const formatDistance = (meters: number) =>
   meters >= 1000 ? `${(meters / 1000).toFixed(1)}km` : `${Math.round(meters)}m`;
 
 export const timeZoneName = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+export type ValueUnit = { value: string; unit: string };
+
+export const distanceParts = (meters: number): ValueUnit[] =>
+  meters >= 1000
+    ? [{ unit: "km", value: (meters / 1000).toLocaleString("ja-JP", { maximumFractionDigits: 1 }) }]
+    : [{ unit: "m", value: String(Math.round(meters)) }];
+
+export const durationParts = (ms: number): ValueUnit[] => {
+  const totalMinutes = Math.round(ms / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) {
+    return [{ unit: "分", value: String(minutes) }];
+  }
+  return [
+    { unit: "時間", value: hours.toLocaleString("ja-JP") },
+    ...(minutes === 0 ? [] : [{ unit: "分", value: String(minutes) }]),
+  ];
+};
+
+export const recentRange = (fromKey: string, toKey: string, days: number) => {
+  const start = toDateKey(endOfDateKey(toKey) - days * 86_400_000);
+  return { from: start > fromKey ? start : fromKey, to: toKey };
+};
+
+const shortDayFormatter = new Intl.DateTimeFormat("ja-JP", {
+  day: "numeric",
+  month: "numeric",
+  weekday: "short",
+});
+
+export const shortPeriodLabel = (key: string, granularity: Granularity) => {
+  if (granularity === "month") {
+    const [year, month] = key.split("-");
+    return `${year}年${Number(month)}月`;
+  }
+  const label = shortDayFormatter.format(startOfDateKey(key));
+  return granularity === "week" ? `${label}〜` : label;
+};

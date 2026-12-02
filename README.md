@@ -4,7 +4,7 @@ Google マップのタイムラインのエクスポートをブラウザの中�
 
 ## プライバシー
 
-- ファイルは `File.text()` でブラウザに読み込み、すべてクライアントサイドで解析します。サーバーや外部 API にデータを送る処理はありません
+- ファイルは Web Worker でストリームとして読み込み、必要な配列だけを要素ごとに解析します。巨大な `rawSignals` などは保持しないため、スマホでも数百 MB のファイルを扱えます。サーバーや外部 API にデータを送る処理はありません
 - 本番では `netlify.toml` の Content-Security-Policy で `connect-src 'self'` を指定し、他オリジンへの通信をブラウザ側でも禁止しています
 - 例外は地図タイルの画像で、表示中の範囲のタイルを OpenStreetMap (`tile.openstreetmap.org`) から取得します
 - 読み込んだデータは保存せず、ページを閉じると消えます
@@ -38,6 +38,7 @@ Google マップのタイムラインのエクスポートをブラウザの中�
 
 - [Vite+](https://viteplus.dev/) (Vite / Vitest / Oxlint / Oxfmt)
 - React 19 / TypeScript
+- [HeroUI](https://heroui.com/) v3 + Tailwind CSS v4、アイコンは [Phosphor Icons](https://phosphoricons.com/)
 - [Leaflet](https://leafletjs.com/) + [React Leaflet](https://react-leaflet.js.org/)、地図は OpenStreetMap
 - ホスティングは Netlify (静的サイト)
 

@@ -1,4 +1,7 @@
-import { formatDistance, formatDuration, periodLabel } from "#/lib/date";
+import { Button } from "@heroui/react";
+
+import { ActivityIcon } from "#/components/activity-icon";
+import { formatDistance, formatDuration, shortPeriodLabel } from "#/lib/date";
 import { activityLabel } from "#/lib/timeline/labels";
 import { mainActivity } from "#/lib/timeline/stats";
 
@@ -12,41 +15,59 @@ type Props = {
 };
 
 export const PeriodTable = ({ periods, granularity, onSelect }: Props) => (
-  <div className="table-scroll">
-    <table>
+  <div className="-mx-4 overflow-x-auto px-4">
+    <table className="w-full text-sm whitespace-nowrap tabular-nums">
       <thead>
-        <tr>
-          <th scope="col">期間</th>
-          <th scope="col">訪問</th>
-          <th scope="col">場所数</th>
-          <th scope="col">滞在</th>
-          <th scope="col">移動時間</th>
-          <th scope="col">移動距離</th>
-          <th scope="col">主な移動手段</th>
+        <tr className="border-b-2 border-default text-left">
+          <th scope="col" className="py-2 pr-4 font-bold">
+            期間
+          </th>
+          <th scope="col" className="py-2 pr-4 text-right font-bold">
+            移動距離
+          </th>
+          <th scope="col" className="hidden py-2 pr-4 text-right font-bold sm:table-cell">
+            移動時間
+          </th>
+          <th scope="col" className="py-2 pr-4 text-right font-bold">
+            訪問
+          </th>
+          <th scope="col" className="py-2 font-bold">
+            手段
+          </th>
         </tr>
       </thead>
       <tbody>
         {periods.map((period) => {
           const main = mainActivity(period.byActivity);
           return (
-            <tr key={period.key}>
-              <th scope="row">
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
+            <tr key={period.key} className="border-b border-default">
+              <th scope="row" className="py-1 pr-4 text-left">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="-ml-3 font-bold text-accent"
+                  onPress={() => {
                     onSelect(period.key);
                   }}
                 >
-                  {periodLabel(period.key, granularity)}
-                </button>
+                  {shortPeriodLabel(period.key, granularity)}
+                </Button>
               </th>
-              <td>{period.visitCount}</td>
-              <td>{period.uniquePlaceCount}</td>
-              <td>{formatDuration(period.stayMs)}</td>
-              <td>{formatDuration(period.moveMs)}</td>
-              <td>{formatDistance(period.distanceMeters)}</td>
-              <td>{main ? activityLabel(main) : "-"}</td>
+              <td className="py-1 pr-4 text-right font-bold">
+                {formatDistance(period.distanceMeters)}
+              </td>
+              <td className="hidden py-1 pr-4 text-right sm:table-cell">
+                {formatDuration(period.moveMs)}
+              </td>
+              <td className="py-1 pr-4 text-right">{period.visitCount}</td>
+              <td className="py-1">
+                {main && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <ActivityIcon type={main} className="size-4" />
+                    <span className="sr-only sm:not-sr-only">{activityLabel(main)}</span>
+                  </span>
+                )}
+              </td>
             </tr>
           );
         })}

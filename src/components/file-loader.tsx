@@ -1,68 +1,79 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
-import { mergeEntries, parseTimeline } from "#/lib/timeline/parse";
+import { Alert, Button, Card, Disclosure, Label, ProgressBar } from "@heroui/react";
+import { Flask, LockSimple, UploadSimple } from "@phosphor-icons/react";
+
+import { loadTimelineFiles } from "#/lib/timeline/load-files";
+import { parseTimeline } from "#/lib/timeline/parse";
 import { createSampleTimeline } from "#/lib/timeline/sample";
 
+import type { LoadProgress } from "#/lib/timeline/load-messages";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
 type Props = {
-  onLoad: (entries: TimelineEntry[], sourceLabel: string) => void;
+  onLoad: (entries: TimelineEntry[]) => void;
 };
 
-const FORMAT_LABELS = {
-  legacy: "Takeout (旧形式)",
-  "ondevice-android": "端末のタイムライン (Android)",
-  "ondevice-ios": "端末のタイムライン (iOS)",
-} as const;
+const progressLabel = (progress: LoadProgress) => {
+  const suffix = progress.fileCount > 1 ? ` (${progress.fileIndex + 1}/${progress.fileCount})` : "";
+  return progress.phase === "read" ? `読み込み中${suffix}` : `集計中${suffix}`;
+};
 
 export const FileLoader = ({ onLoad }: Props) => {
-  const id = useId();
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
-  const [isLoading, setIsLoading] = useState(false);
+  const [progress, setProgress] = useState<LoadProgress>();
   const [isDragging, setIsDragging] = useState(false);
 
   const loadFiles = async (files: File[]) => {
-    if (files.length === 0) {
+    if (files.length === 0 || progress) {
       return;
     }
     setError(undefined);
-    setIsLoading(true);
+    setProgress({
+      fileCount: files.length,
+      fileIndex: 0,
+      fileName: files[0]?.name ?? "",
+      loadedBytes: 0,
+      phase: "read",
+      totalBytes: files.reduce((sum, file) => sum + file.size, 0),
+    });
     try {
-      const results = await Promise.all(
-        files.map(async (file) => {
-          const json: unknown = JSON.parse(await file.text());
-          return parseTimeline(json);
-        }),
-      );
-      const formats = [...new Set(results.map((result) => FORMAT_LABELS[result.format]))];
-      const entries = mergeEntries(...results.map((result) => result.entries));
+      const { entries } = await loadTimelineFiles(files, setProgress);
       if (entries.length === 0) {
-        setError("ファイルから滞在・移動の記録を読み取れませんでした。");
+        setError("滞在・移動の記録が見つかりませんでした。");
+        setProgress(undefined);
         return;
       }
-      onLoad(entries, `${files.length} ファイル / ${formats.join("・")}`);
+      onLoad(entries);
     } catch (error_) {
-      setError(
-        error_ instanceof SyntaxError
-          ? "JSON として読み込めませんでした。"
-          : error_ instanceof Error
-            ? error_.message
-            : String(error_),
-      );
-    } finally {
-      setIsLoading(false);
+      setError(error_ instanceof Error ? error_.message : String(error_));
+      setProgress(undefined);
     }
   };
 
+  const percent =
+    progress && progress.totalBytes > 0
+      ? Math.round((progress.loadedBytes / progress.totalBytes) * 100)
+      : 0;
+
   return (
-    <section className="card loader" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>タイムラインを読み込む</h2>
-      <p>
-        ファイルはこのブラウザの中だけで解析し、どこにも送信しません。読み込んだデータはページを閉じると消えます。
-      </p>
-      <label
-        htmlFor={`${id}-file`}
-        className={isDragging ? "dropzone is-dragging" : "dropzone"}
+    <section className="mx-auto flex w-full max-w-xl flex-col gap-6 pt-6 sm:pt-16">
+      <div className="flex flex-col gap-3">
+        <h1 className="text-3xl leading-tight font-bold sm:text-5xl">
+          タイムラインを、
+          <br />
+          必要な分だけ。
+        </h1>
+        <p className="flex items-center gap-1.5 text-sm font-bold">
+          <LockSimple aria-hidden className="text-success" weight="bold" />
+          解析はこの端末の中だけ。どこにも送信しません
+        </p>
+      </div>
+
+      <Card
+        className={`border-2 border-dashed transition-colors ${isDragging ? "border-accent bg-accent-soft" : "border-default"}`}
         onDragOver={(event) => {
           event.preventDefault();
           setIsDragging(true);
@@ -76,43 +87,88 @@ export const FileLoader = ({ onLoad }: Props) => {
           void loadFiles([...event.dataTransfer.files]);
         }}
       >
-        <span>
-          {isLoading ? "解析しています…" : "JSON ファイルをドロップ、またはクリックして選択"}
-        </span>
-        <input
-          id={`${id}-file`}
-          type="file"
-          accept=".json,application/json"
-          multiple
-          onChange={(event) => {
-            void loadFiles([...(event.currentTarget.files ?? [])]);
+        <Card.Content className="flex flex-col items-center gap-5 py-10">
+          {progress ? (
+            <ProgressBar
+              aria-label={progressLabel(progress)}
+              className="w-full"
+              isIndeterminate={progress.phase === "parse"}
+              value={percent}
+            >
+              <Label className="font-bold">{progressLabel(progress)}</Label>
+              {progress.phase === "read" && <ProgressBar.Output />}
+              <ProgressBar.Track>
+                <ProgressBar.Fill />
+              </ProgressBar.Track>
+            </ProgressBar>
+          ) : (
+            <>
+              <UploadSimple aria-hidden className="size-12 text-accent" weight="bold" />
+              <Button
+                size="lg"
+                onPress={() => {
+                  inputRef.current?.click();
+                }}
+              >
+                JSON ファイルを選ぶ
+              </Button>
+            </>
+          )}
+          <input
+            ref={inputRef}
+            id={inputId}
+            aria-label="タイムラインの JSON ファイル"
+            className="hidden"
+            type="file"
+            accept=".json,application/json"
+            multiple
+            onChange={(event) => {
+              const files = [...(event.currentTarget.files ?? [])];
+              event.currentTarget.value = "";
+              void loadFiles(files);
+            }}
+          />
+        </Card.Content>
+      </Card>
+
+      {error && (
+        <Alert status="danger">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>{error}</Alert.Title>
+          </Alert.Content>
+        </Alert>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Disclosure>
+          <Disclosure.Heading>
+            <Button slot="trigger" variant="ghost" size="sm">
+              対応しているファイル
+              <Disclosure.Indicator />
+            </Button>
+          </Disclosure.Heading>
+          <Disclosure.Content>
+            <Disclosure.Body>
+              <ul className="list-disc space-y-1 pt-2 pl-5 text-sm">
+                <li>Android のタイムライン設定から書き出した Timeline.json</li>
+                <li>iOS の Google マップから書き出した JSON</li>
+                <li>Google Takeout の Semantic Location History (複数選択可)</li>
+              </ul>
+            </Disclosure.Body>
+          </Disclosure.Content>
+        </Disclosure>
+        <Button
+          variant="ghost"
+          isDisabled={progress !== undefined}
+          onPress={() => {
+            onLoad(parseTimeline(createSampleTimeline()).entries);
           }}
-        />
-      </label>
-      <output className="error">{error}</output>
-      <details>
-        <summary>対応しているファイル</summary>
-        <ul>
-          <li>
-            Android: 設定 → 位置情報 → 位置情報サービス → タイムライン →「タイムライン
-            データをエクスポート」で保存した <code>Timeline.json</code>
-          </li>
-          <li>iOS: Google マップのタイムライン設定からエクスポートした JSON</li>
-          <li>
-            旧 Google Takeout の <code>Semantic Location History/年/年_月.json</code>
-            (複数選択でまとめて読み込めます)
-          </li>
-        </ul>
-      </details>
-      <button
-        type="button"
-        className="secondary"
-        onClick={() => {
-          onLoad(parseTimeline(createSampleTimeline()).entries, "サンプルデータ");
-        }}
-      >
-        サンプルデータで試す
-      </button>
+        >
+          <Flask aria-hidden weight="bold" />
+          サンプルで試す
+        </Button>
+      </div>
     </section>
   );
 };

@@ -1,0 +1,19 @@
+import type { TimelineEntry, TimelineFormat } from "#/lib/timeline/types";
+
+type LoadPhase = "read" | "parse";
+
+export type LoadProgress = {
+  phase: LoadPhase;
+  fileIndex: number;
+  fileCount: number;
+  fileName: string;
+  loadedBytes: number;
+  totalBytes: number;
+};
+
+export type LoadResult = { entries: TimelineEntry[]; formats: TimelineFormat[] };
+
+export type WorkerResponse =
+  | ({ type: "progress" } & LoadProgress)
+  | ({ type: "done" } & LoadResult)
+  | { type: "error"; message: string };
