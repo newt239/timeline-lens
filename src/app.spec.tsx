@@ -1,26 +1,41 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { App } from "#/app";
 
-vi.mock("#/components/timeline-map", () => ({ TimelineMap: () => null }));
-vi.mock("#/components/route-replay-map", () => ({ RouteReplayMap: () => null }));
+vi.mock("#/features/overview/timeline-map", () => ({ TimelineMap: () => null }));
+vi.mock("#/features/replay/route-replay-map", () => ({ RouteReplayMap: () => null }));
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
 test("ページを切り替えても期間とデータを共有する", async () => {
-  render(<App />);
+  await act(async () => {
+    render(<App />);
+  });
 
-  fireEvent.click(await screen.findByRole("button", { name: "サンプルで試す" }));
+  const sampleButton = await screen.findByRole("button", { name: "サンプルで試す" });
+  await act(async () => {
+    fireEvent.click(sampleButton);
+  });
 
   expect(await screen.findByRole("heading", { level: 1, name: "概要" })).toBeInTheDocument();
   expect(screen.getByText("地図")).toBeInTheDocument();
   expect(screen.queryByText("日ごとの推移")).not.toBeInTheDocument();
 
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "1日" }));
+  });
+  expect(window.location.search).toBe("?from=2026-11-21&to=2026-11-21");
+  expect(screen.getByRole("link", { name: "場所" })).toHaveAttribute(
+    "href",
+    "/places?from=2026-11-21&to=2026-11-21",
+  );
+
   fireEvent.click(screen.getByRole("link", { name: "場所" }));
   expect(window.location.pathname).toBe("/places");
+  expect(window.location.search).toBe("?from=2026-11-21&to=2026-11-21");
   expect(await screen.findByText("日ごとの推移")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "場所" })).toHaveAttribute("aria-current", "page");
 

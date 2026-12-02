@@ -1,7 +1,5 @@
 export type LatLng = { lat: number; lng: number };
 
-const EARTH_RADIUS_METERS = 6_371_000;
-
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
 const isValidLatLng = (lat: number, lng: number) =>
@@ -39,5 +37,5 @@ export const haversineMeters = (a: LatLng, b: LatLng) => {
   const h =
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(h));
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
 };

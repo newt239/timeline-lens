@@ -4,13 +4,18 @@ import { I18nProvider } from "@heroui/react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "#/app";
-import { KeyGuidePage } from "#/components/key-guide-page";
-import { syncColorScheme } from "#/lib/theme";
+import { KeyGuidePage } from "#/features/key-guide/key-guide-page";
 import "leaflet/dist/leaflet.css";
 
 import "#/index.css";
 
-syncColorScheme();
+const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
+const applyColorScheme = () => {
+  document.documentElement.classList.toggle("dark", colorScheme.matches);
+  document.documentElement.dataset.theme = colorScheme.matches ? "dark" : "light";
+};
+applyColorScheme();
+colorScheme.addEventListener("change", applyColorScheme);
 
 const rootElement = document.querySelector("#root");
 

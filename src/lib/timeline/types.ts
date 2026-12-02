@@ -34,8 +34,6 @@ export type TrackPath = {
 
 export type TimelineEntry = Activity | TrackPath | Visit;
 
-export type TimelineFormat = "legacy" | "ondevice-android" | "ondevice-ios";
-
 export type RecordGroup = "root" | "semanticSegments" | "timelineObjects" | "rawSignals";
 
 export type RawRecord = {

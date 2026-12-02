@@ -1,7 +1,6 @@
 import { expect, test } from "vite-plus/test";
 
-import { stepCamera, zoomForSpan } from "#/lib/timeline/camera";
-import { buildRoute, positionAt } from "#/lib/timeline/route";
+import { buildRoute, positionAt, stepCamera, targetCamera } from "#/lib/timeline/route";
 
 import type { TimelineEntry } from "#/lib/timeline/types";
 
@@ -99,8 +98,12 @@ test("移動がないときは軌跡を使い、どちらもなければ空に�
 });
 
 test("前後の移動が大きいほどズームを引き、急に変えずに近づける", () => {
-  const near = zoomForSpan(200, 35, 600);
-  const far = zoomForSpan(20_000, 35, 600);
+  const near =
+    targetCamera(buildRoute([activity(0, 60_000, [139, 139.002], "WALKING")]), 30_000, 30_000, 600)
+      ?.zoom ?? 0;
+  const far =
+    targetCamera(buildRoute([activity(0, 60_000, [139, 139.2], "IN_TRAIN")]), 30_000, 30_000, 600)
+      ?.zoom ?? 0;
   expect(near).toBeGreaterThan(far);
 
   const stepped = stepCamera(

@@ -1,11 +1,7 @@
-import { endOfDateKey, startOfDateKey, toDateKey } from "#/lib/date";
+import { rangeBounds, toDateKey } from "#/lib/date";
 
-import type { DateRange } from "#/lib/timeline/stats";
+import type { DateRange } from "#/lib/date";
 import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
-
-const DB_NAME = "timeline-lens";
-const DB_VERSION = 2;
-const LEGACY_STORES = ["datasets"];
 
 const ENTRY_STORES = {
   activity: "activities",
@@ -13,43 +9,35 @@ const ENTRY_STORES = {
   visit: "visits",
 } as const satisfies Record<TimelineEntry["kind"], string>;
 
-const RECORD_STORE = "records";
-const META_STORE = "meta";
-const META_KEY = "dataset";
-const START_INDEX = "start";
-
-const DATA_STORES = [...Object.values(ENTRY_STORES), RECORD_STORE];
-const ALL_STORES = [...DATA_STORES, META_STORE];
+const DATA_STORES = [...Object.values(ENTRY_STORES), "records"];
+const ALL_STORES = [...DATA_STORES, "meta"];
 
 export type StoredDataset = { entries: TimelineEntry[]; records: RawRecord[] };
 
-export type DatasetMeta = {
+type DatasetMeta = { fullRange: DateRange; maxRecordSpanMs: number };
+
+export type DatasetSource = {
   fullRange: DateRange;
-  maxRecordSpanMs: number;
-  savedAt: number;
+  query: (range: DateRange) => PromiseLike<StoredDataset | null>;
 };
 
 const isAvailable = () => typeof indexedDB !== "undefined";
 
 const openDatabase = async () =>
   new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open("timeline-lens", 2);
     request.addEventListener("upgradeneeded", () => {
       const database = request.result;
-      for (const name of LEGACY_STORES) {
-        if (database.objectStoreNames.contains(name)) {
-          database.deleteObjectStore(name);
-        }
+      if (database.objectStoreNames.contains("datasets")) {
+        database.deleteObjectStore("datasets");
       }
       for (const name of DATA_STORES) {
         if (!database.objectStoreNames.contains(name)) {
-          database
-            .createObjectStore(name, { autoIncrement: true })
-            .createIndex(START_INDEX, START_INDEX);
+          database.createObjectStore(name, { autoIncrement: true }).createIndex("start", "start");
         }
       }
-      if (!database.objectStoreNames.contains(META_STORE)) {
-        database.createObjectStore(META_STORE);
+      if (!database.objectStoreNames.contains("meta")) {
+        database.createObjectStore("meta");
       }
     });
     request.addEventListener("success", () => {
@@ -84,7 +72,14 @@ const runTransaction = async <T>(
   }
 };
 
-export const datasetRange = (entries: TimelineEntry[]): DateRange => {
+const clearStores = (transaction: IDBTransaction) => {
+  for (const name of ALL_STORES) {
+    transaction.objectStore(name).clear();
+  }
+  return () => {};
+};
+
+const datasetRange = (entries: TimelineEntry[]): DateRange => {
   let first = Number.POSITIVE_INFINITY;
   let last = Number.NEGATIVE_INFINITY;
   for (const entry of entries) {
@@ -105,75 +100,92 @@ export const saveDataset = async ({ entries, records }: StoredDataset) => {
   const meta: DatasetMeta = {
     fullRange: datasetRange(entries),
     maxRecordSpanMs: records.reduce((max, record) => Math.max(max, record.end - record.start), 0),
-    savedAt: Date.now(),
   };
   await runTransaction(ALL_STORES, "readwrite", (transaction) => {
-    for (const name of ALL_STORES) {
-      transaction.objectStore(name).clear();
-    }
+    clearStores(transaction);
     for (const entry of entries) {
       transaction.objectStore(ENTRY_STORES[entry.kind]).add(entry);
     }
-    const recordStore = transaction.objectStore(RECORD_STORE);
+    const recordStore = transaction.objectStore("records");
     for (const record of records) {
       recordStore.add(record);
     }
-    transaction.objectStore(META_STORE).put(meta, META_KEY);
+    transaction.objectStore("meta").put(meta, "dataset");
     return () => {};
   });
 };
 
-export const loadDatasetMeta = async (): Promise<DatasetMeta | undefined> => {
-  if (!isAvailable()) {
-    return undefined;
+export const clearStoredDataset = async () => {
+  if (isAvailable()) {
+    await runTransaction(ALL_STORES, "readwrite", clearStores);
   }
-  return runTransaction([META_STORE], "readonly", (transaction) => {
-    const request = transaction.objectStore(META_STORE).get(META_KEY) as IDBRequest<
-      DatasetMeta | undefined
-    >;
-    return () => request.result;
-  });
 };
 
 const byStart = (a: { start: number; end: number }, b: { start: number; end: number }) =>
   a.start - b.start || a.end - b.end;
 
-export const queryDataset = async (meta: DatasetMeta, range: DateRange): Promise<StoredDataset> => {
-  if (!isAvailable()) {
-    return { entries: [], records: [] };
-  }
-  const from = startOfDateKey(range.from);
-  const to = endOfDateKey(range.to);
-  const entryStores = Object.values(ENTRY_STORES);
-  return runTransaction(DATA_STORES, "readonly", (transaction) => {
-    const entryRequests = entryStores.map(
-      (name) =>
-        transaction
-          .objectStore(name)
-          .index(START_INDEX)
-          .getAll(IDBKeyRange.bound(from, to, false, true)) as IDBRequest<TimelineEntry[]>,
-    );
-    const recordRequest = transaction
-      .objectStore(RECORD_STORE)
-      .index(START_INDEX)
-      .getAll(IDBKeyRange.bound(from - meta.maxRecordSpanMs, to, false, true)) as IDBRequest<
-      RawRecord[]
-    >;
-    return () => ({
-      entries: entryRequests.flatMap((request) => request.result).toSorted(byStart),
-      records: recordRequest.result.filter((record) => record.end >= from).toSorted(byStart),
-    });
-  });
+const cachedQuery = (
+  query: (bounds: { start: number; end: number }) => Promise<StoredDataset>,
+): DatasetSource["query"] => {
+  const cache = new Map<string, PromiseLike<StoredDataset | null>>();
+  return (range) => {
+    const key = `${range.from}/${range.to}`;
+    const cached = cache.get(key);
+    if (cached) {
+      return cached;
+    }
+    const promise = query(rangeBounds(range)).catch(() => null);
+    cache.set(key, promise);
+    if (cache.size > 4) {
+      cache.delete(cache.keys().next().value ?? key);
+    }
+    return promise;
+  };
 };
 
-export const clearStoredDataset = async () => {
+export const memorySource = ({ entries, records }: StoredDataset): DatasetSource => ({
+  fullRange: datasetRange(entries),
+  query: cachedQuery(async ({ start, end }) => ({
+    entries: entries.filter((entry) => entry.start >= start && entry.start < end),
+    records: records.filter((record) => record.start < end && record.end >= start),
+  })),
+});
+
+export const loadStoredSource = async () => {
   if (!isAvailable()) {
     return;
   }
-  await runTransaction(ALL_STORES, "readwrite", (transaction) => {
-    for (const name of ALL_STORES) {
-      transaction.objectStore(name).clear();
-    }
-    return () => {};
+  const meta = await runTransaction(["meta"], "readonly", (transaction) => {
+    const request = transaction.objectStore("meta").get("dataset") as IDBRequest<
+      DatasetMeta | undefined
+    >;
+    return () => request.result;
   });
+  if (!meta) {
+    return;
+  }
+  return {
+    fullRange: meta.fullRange,
+    query: cachedQuery(async ({ start, end }) =>
+      runTransaction(DATA_STORES, "readonly", (transaction) => {
+        const entryRequests = Object.values(ENTRY_STORES).map(
+          (name) =>
+            transaction
+              .objectStore(name)
+              .index("start")
+              .getAll(IDBKeyRange.bound(start, end, false, true)) as IDBRequest<TimelineEntry[]>,
+        );
+        const recordRequest = transaction
+          .objectStore("records")
+          .index("start")
+          .getAll(IDBKeyRange.bound(start - meta.maxRecordSpanMs, end, false, true)) as IDBRequest<
+          RawRecord[]
+        >;
+        return () => ({
+          entries: entryRequests.flatMap((request) => request.result).toSorted(byStart),
+          records: recordRequest.result.filter((record) => record.end >= start).toSorted(byStart),
+        });
+      }),
+    ),
+  } satisfies DatasetSource;
 };

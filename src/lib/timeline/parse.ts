@@ -7,18 +7,17 @@ import type {
   RecordGroup,
   SemanticType,
   TimelineEntry,
-  TimelineFormat,
   TrackPath,
   Visit,
 } from "#/lib/timeline/types";
 
-class UnsupportedFormatError extends Error {
-  public override name = "UnsupportedFormatError";
-}
+type TimelineFormat = "legacy" | "ondevice-android" | "ondevice-ios";
 
-type UnknownRecord = Record<string, unknown>;
+type TimeSpan = { start: number; end: number };
 
-const isRecord = (value: unknown): value is UnknownRecord =>
+type PositionFix = { point: LatLng; time: number };
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const dig = (value: unknown, ...keys: string[]): unknown => {
@@ -48,6 +47,20 @@ const parseTime = (value: unknown) => {
   return asNumber(value);
 };
 
+const parseSpan = (start: unknown, end: unknown): TimeSpan | undefined => {
+  const startTime = parseTime(start);
+  const endTime = parseTime(end);
+  return startTime === undefined || endTime === undefined
+    ? undefined
+    : { end: endTime, start: startTime };
+};
+
+const legacySpan = (segment: unknown) =>
+  parseSpan(
+    dig(segment, "duration", "startTimestamp") ?? dig(segment, "duration", "startTimestampMs"),
+    dig(segment, "duration", "endTimestamp") ?? dig(segment, "duration", "endTimestampMs"),
+  );
+
 const normalizeActivityType = (value: unknown) =>
   asString(value)
     ?.trim()
@@ -65,61 +78,42 @@ const normalizeSemanticType = (value: unknown): SemanticType => {
   return "OTHER";
 };
 
-const pathDistance = (points: LatLng[]) => {
-  let total = 0;
-  for (let index = 1; index < points.length; index++) {
-    total += haversineMeters(points[index - 1]!, points[index]!);
-  }
-  return total;
-};
-
-const compactPoints = (values: unknown[], pick: (value: unknown) => unknown) =>
-  values.map((value) => parseLatLng(pick(value))).filter((point) => point !== undefined);
-
 const parseSemanticSegment = (segment: unknown): TimelineEntry[] => {
-  const start = parseTime(dig(segment, "startTime"));
-  const end = parseTime(dig(segment, "endTime"));
-  if (start === undefined || end === undefined) {
+  const span = parseSpan(dig(segment, "startTime"), dig(segment, "endTime"));
+  if (!span) {
     return [];
   }
   const entries: TimelineEntry[] = [];
 
-  const visit = dig(segment, "visit");
-  if (isRecord(visit)) {
-    const candidate = visit.topCandidate;
-    const location = parseLatLng(dig(candidate, "placeLocation"));
-    if (location) {
-      const entry: Visit = {
-        end,
-        kind: "visit",
-        location,
-        semanticType: normalizeSemanticType(dig(candidate, "semanticType")),
-        start,
-      };
-      const placeId = asString(dig(candidate, "placeId")) ?? asString(dig(candidate, "placeID"));
-      if (placeId) {
-        entry.placeId = placeId;
-      }
-      entries.push(entry);
+  const candidate = dig(segment, "visit", "topCandidate");
+  const location = parseLatLng(dig(candidate, "placeLocation"));
+  if (location) {
+    const visit: Visit = {
+      ...span,
+      kind: "visit",
+      location,
+      semanticType: normalizeSemanticType(dig(candidate, "semanticType")),
+    };
+    const placeId = asString(dig(candidate, "placeId")) ?? asString(dig(candidate, "placeID"));
+    if (placeId) {
+      visit.placeId = placeId;
     }
+    entries.push(visit);
   }
 
   const activity = dig(segment, "activity");
-  if (isRecord(activity)) {
-    const from = parseLatLng(activity.start);
-    const to = parseLatLng(activity.end);
-    if (from && to) {
-      entries.push({
-        activityType: normalizeActivityType(dig(activity, "topCandidate", "type")),
-        distanceMeters: asNumber(activity.distanceMeters) ?? haversineMeters(from, to),
-        end,
-        from,
-        kind: "activity",
-        path: [],
-        start,
-        to,
-      } satisfies Activity);
-    }
+  const from = parseLatLng(dig(activity, "start"));
+  const to = parseLatLng(dig(activity, "end"));
+  if (from && to) {
+    entries.push({
+      ...span,
+      activityType: normalizeActivityType(dig(activity, "topCandidate", "type")),
+      distanceMeters: asNumber(dig(activity, "distanceMeters")) ?? haversineMeters(from, to),
+      from,
+      kind: "activity",
+      path: [],
+      to,
+    } satisfies Activity);
   }
 
   const timelinePath = dig(segment, "timelinePath");
@@ -131,41 +125,34 @@ const parseSemanticSegment = (segment: unknown): TimelineEntry[] => {
       const offsetMinutes = asNumber(dig(item, "durationMinutesOffsetFromStartTime"));
       const time =
         parseTime(dig(item, "time")) ??
-        (offsetMinutes === undefined ? undefined : start + offsetMinutes * 60_000);
+        (offsetMinutes === undefined ? undefined : span.start + offsetMinutes * 60_000);
       if (point && time !== undefined) {
         points.push(point);
         times.push(time);
       }
     }
     if (points.length > 0) {
-      entries.push({ end, kind: "path", points, start, times } satisfies TrackPath);
+      entries.push({ ...span, kind: "path", points, times } satisfies TrackPath);
     }
   }
 
   return entries;
 };
 
-const parseLegacyPlaceVisit = (placeVisit: UnknownRecord): Visit | undefined => {
-  const start = parseTime(
-    dig(placeVisit, "duration", "startTimestamp") ??
-      dig(placeVisit, "duration", "startTimestampMs"),
-  );
-  const end = parseTime(
-    dig(placeVisit, "duration", "endTimestamp") ?? dig(placeVisit, "duration", "endTimestampMs"),
-  );
+const parseLegacyPlaceVisit = (placeVisit: Record<string, unknown>): Visit | undefined => {
+  const span = legacySpan(placeVisit);
   const place = placeVisit.location;
   const location =
     parseLatLng(place) ??
     parseLatLng({ latitudeE7: placeVisit.centerLatE7, longitudeE7: placeVisit.centerLngE7 });
-  if (start === undefined || end === undefined || !location) {
+  if (!span || !location) {
     return undefined;
   }
   const visit: Visit = {
-    end,
+    ...span,
     kind: "visit",
     location,
     semanticType: normalizeSemanticType(dig(place, "semanticType")),
-    start,
   };
   const placeId = asString(dig(place, "placeId"));
   const name = asString(dig(place, "name"));
@@ -182,41 +169,36 @@ const parseLegacyPlaceVisit = (placeVisit: UnknownRecord): Visit | undefined => 
   return visit;
 };
 
-const parseLegacyActivitySegment = (segment: UnknownRecord): Activity | undefined => {
-  const start = parseTime(
-    dig(segment, "duration", "startTimestamp") ?? dig(segment, "duration", "startTimestampMs"),
-  );
-  const end = parseTime(
-    dig(segment, "duration", "endTimestamp") ?? dig(segment, "duration", "endTimestampMs"),
-  );
+const parseLegacyActivitySegment = (segment: Record<string, unknown>): Activity | undefined => {
+  const span = legacySpan(segment);
   const from = parseLatLng(segment.startLocation);
   const to = parseLatLng(segment.endLocation);
-  if (start === undefined || end === undefined || !from || !to) {
+  if (!span || !from || !to) {
     return undefined;
   }
-  const waypoints = dig(segment, "waypointPath", "waypoints");
-  const rawPoints = dig(segment, "simplifiedRawPath", "points");
-  const path = Array.isArray(waypoints)
-    ? compactPoints(waypoints, (point) => point)
-    : Array.isArray(rawPoints)
-      ? compactPoints(rawPoints, (point) => point)
-      : [];
+  const rawPath =
+    dig(segment, "waypointPath", "waypoints") ?? dig(segment, "simplifiedRawPath", "points");
+  const path = Array.isArray(rawPath)
+    ? rawPath.map((point) => parseLatLng(point)).filter((point) => point !== undefined)
+    : [];
+  const points = path.length > 1 ? [from, ...path, to] : [from, to];
   return {
+    ...span,
     activityType: normalizeActivityType(segment.activityType),
     distanceMeters:
       asNumber(segment.distance) ??
       asNumber(dig(segment, "waypointPath", "distanceMeters")) ??
-      (path.length > 1 ? pathDistance([from, ...path, to]) : haversineMeters(from, to)),
-    end,
+      points
+        .slice(1)
+        .reduce((sum, point, index) => sum + haversineMeters(points[index]!, point), 0),
     from,
     kind: "activity",
     path,
-    start,
     to,
   };
 };
 
-const parseLegacyObject = (object: unknown): TimelineEntry[] => {
+const parseLegacyObject = (object: unknown) => {
   const placeVisit = dig(object, "placeVisit");
   const activitySegment = dig(object, "activitySegment");
   const entry = isRecord(placeVisit)
@@ -227,77 +209,32 @@ const parseLegacyObject = (object: unknown): TimelineEntry[] => {
   return entry ? [entry] : [];
 };
 
-export const FORMAT_ARRAY_KEYS: Record<string, TimelineFormat> = {
-  semanticSegments: "ondevice-android",
-  timelineObjects: "legacy",
-};
-
-export const RECORD_GROUP_KEYS: Record<string, RecordGroup> = {
-  rawSignals: "rawSignals",
-  semanticSegments: "semanticSegments",
-  timelineObjects: "timelineObjects",
-};
-
-const firstTime = (...values: unknown[]) => {
-  for (const value of values) {
-    const time = parseTime(value);
-    if (time !== undefined) {
-      return time;
-    }
-  }
-  return;
-};
-
-const recordTimeSpan = (group: RecordGroup, data: unknown) => {
+const recordSpan = (group: RecordGroup, data: unknown) => {
   if (group === "rawSignals") {
-    const time = firstTime(
-      dig(data, "position", "timestamp"),
-      dig(data, "activityRecord", "timestamp"),
-      dig(data, "wifiScan", "deliveryTime"),
+    const time = parseTime(
+      dig(data, "position", "timestamp") ??
+        dig(data, "activityRecord", "timestamp") ??
+        dig(data, "wifiScan", "deliveryTime"),
     );
     return time === undefined ? undefined : { end: time, start: time };
   }
   if (group === "timelineObjects") {
-    const segment = dig(data, "placeVisit") ?? dig(data, "activitySegment");
-    const start = firstTime(
-      dig(segment, "duration", "startTimestamp"),
-      dig(segment, "duration", "startTimestampMs"),
-    );
-    const end = firstTime(
-      dig(segment, "duration", "endTimestamp"),
-      dig(segment, "duration", "endTimestampMs"),
-    );
-    return start === undefined || end === undefined ? undefined : { end, start };
+    return legacySpan(dig(data, "placeVisit") ?? dig(data, "activitySegment"));
   }
-  const start = parseTime(dig(data, "startTime"));
-  const end = parseTime(dig(data, "endTime"));
-  return start === undefined || end === undefined ? undefined : { end, start };
+  return parseSpan(dig(data, "startTime"), dig(data, "endTime"));
 };
 
-export const toRawRecord = (group: RecordGroup, data: unknown): RawRecord | undefined => {
-  const span = recordTimeSpan(group, data);
-  return span ? { data, group, ...span } : undefined;
-};
-
-export type PositionFix = { point: LatLng; time: number };
-
-const MAX_FIX_ACCURACY_METERS = 200;
-
-const MAX_FIX_GAP_MS = 10 * 60_000;
-
-export const parsePositionFix = (data: unknown): PositionFix | undefined => {
+const parsePositionFix = (data: unknown): PositionFix | undefined => {
   const position = dig(data, "position");
   const point = parseLatLng(dig(position, "LatLng"));
   const time = parseTime(dig(position, "timestamp"));
-  const accuracy = asNumber(dig(position, "accuracyMeters"));
-  if (!point || time === undefined || (accuracy ?? 0) > MAX_FIX_ACCURACY_METERS) {
+  if (!point || time === undefined || (asNumber(dig(position, "accuracyMeters")) ?? 0) > 200) {
     return undefined;
   }
   return { point, time };
 };
 
-export const groupPositionFixes = (fixes: PositionFix[]): TrackPath[] => {
-  const sorted = fixes.toSorted((a, b) => a.time - b.time);
+const groupPositionFixes = (fixes: PositionFix[]) => {
   const paths: TrackPath[] = [];
   let current: PositionFix[] = [];
   const flush = () => {
@@ -314,9 +251,9 @@ export const groupPositionFixes = (fixes: PositionFix[]): TrackPath[] => {
     }
     current = [];
   };
-  for (const fix of sorted) {
+  for (const fix of fixes.toSorted((a, b) => a.time - b.time)) {
     const previous = current.at(-1);
-    if (previous && fix.time - previous.time > MAX_FIX_GAP_MS) {
+    if (previous && fix.time - previous.time > 10 * 60_000) {
       flush();
     }
     if (!previous || previous.time !== fix.time) {
@@ -327,51 +264,123 @@ export const groupPositionFixes = (fixes: PositionFix[]): TrackPath[] => {
   return paths;
 };
 
-export const parseElement = (format: TimelineFormat, element: unknown) =>
-  format === "legacy" ? parseLegacyObject(element) : parseSemanticSegment(element);
-
-export const UNSUPPORTED_FORMAT_MESSAGE =
-  "対応していない形式です。タイムラインのエクスポート (Timeline.json) か、Takeout の Semantic Location History の JSON を選んでください。";
-
-export const EMPTY_FILE_MESSAGE =
-  "ファイルが空です (0 バイト)。保存やダウンロードが途中で止まった可能性があるので、もう一度エクスポートしてください。";
-
-export const detectFormat = (json: unknown): TimelineFormat | undefined => {
-  if (Array.isArray(json)) {
-    return "ondevice-ios";
-  }
-  if (Array.isArray(dig(json, "semanticSegments"))) {
-    return "ondevice-android";
-  }
-  if (Array.isArray(dig(json, "timelineObjects"))) {
-    return "legacy";
-  }
-  return undefined;
+const ARRAY_GROUPS: Record<string, { group: RecordGroup; format?: TimelineFormat }> = {
+  rawSignals: { group: "rawSignals" },
+  semanticSegments: { format: "ondevice-android", group: "semanticSegments" },
+  timelineObjects: { format: "legacy", group: "timelineObjects" },
 };
 
-export type ParseResult = { entries: TimelineEntry[]; format: TimelineFormat };
+export const createTimelineExtractor = () => {
+  const entries: TimelineEntry[] = [];
+  const records: RawRecord[] = [];
+  const fixes: PositionFix[] = [];
+  let format: TimelineFormat | undefined;
+  let group: RecordGroup | undefined;
+  let groupFormat: TimelineFormat | undefined;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let keyParts: string[] | undefined;
+  let lastKey = "";
+  let arrayDepth: number | undefined;
+  let elementParts: string[] | undefined;
 
-export const parseTimeline = (json: unknown): ParseResult => {
-  const format = detectFormat(json);
-  if (!format) {
-    throw new UnsupportedFormatError(UNSUPPORTED_FORMAT_MESSAGE);
-  }
-  const elements = (
-    format === "ondevice-ios"
-      ? json
-      : dig(json, format === "legacy" ? "timelineObjects" : "semanticSegments")
-  ) as unknown[];
-  return { entries: elements.flatMap((element) => parseElement(format, element)), format };
-};
-
-const entryKey = (entry: TimelineEntry) => `${entry.kind}:${entry.start}:${entry.end}`;
-
-export const mergeEntries = (...lists: TimelineEntry[][]) => {
-  const unique = new Map<string, TimelineEntry>();
-  for (const list of lists) {
-    for (const entry of list) {
-      unique.set(entryKey(entry), entry);
+  const finishElement = (last: string) => {
+    if (!elementParts || !group) {
+      return;
     }
-  }
-  return [...unique.values()].toSorted((a, b) => a.start - b.start || a.end - b.end);
+    elementParts.push(last);
+    const data: unknown = JSON.parse(elementParts.join(""));
+    elementParts = undefined;
+    if (groupFormat) {
+      entries.push(
+        ...(groupFormat === "legacy" ? parseLegacyObject(data) : parseSemanticSegment(data)),
+      );
+    }
+    if (group === "rawSignals") {
+      const fix = parsePositionFix(data);
+      if (fix) {
+        fixes.push(fix);
+      }
+    }
+    const span = recordSpan(group, data);
+    if (span) {
+      records.push({ data, group, ...span });
+    }
+  };
+
+  const write = (chunk: string) => {
+    let captureStart = elementParts ? 0 : -1;
+    let keyStart = keyParts ? 0 : -1;
+    for (let index = 0; index < chunk.length; index++) {
+      const char = chunk[index];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (char === "\\") {
+          escaped = true;
+        } else if (char === '"') {
+          inString = false;
+          if (keyParts) {
+            keyParts.push(chunk.slice(keyStart, index));
+            lastKey = keyParts.join("");
+            keyParts = undefined;
+            keyStart = -1;
+          }
+        }
+        continue;
+      }
+      if (char === '"') {
+        inString = true;
+        if (depth === 1 && arrayDepth === undefined) {
+          keyParts = [];
+          keyStart = index + 1;
+        }
+      } else if (char === "{" || char === "[") {
+        if (depth === 0 && char === "[") {
+          format = "ondevice-ios";
+          group = "root";
+          groupFormat = format;
+          arrayDepth = 1;
+        } else if (depth === 1 && char === "[" && arrayDepth === undefined) {
+          const detected = ARRAY_GROUPS[lastKey];
+          if (detected) {
+            format = detected.format ?? format;
+            group = detected.group;
+            groupFormat = detected.format;
+            arrayDepth = 2;
+          }
+        } else if (arrayDepth !== undefined && depth === arrayDepth) {
+          elementParts = [];
+          captureStart = index;
+        }
+        depth += 1;
+      } else if (char === "}" || char === "]") {
+        depth -= 1;
+        if (arrayDepth !== undefined && depth === arrayDepth && elementParts) {
+          finishElement(chunk.slice(captureStart, index + 1));
+          captureStart = -1;
+        } else if (arrayDepth !== undefined && depth === arrayDepth - 1) {
+          arrayDepth = undefined;
+          group = undefined;
+          groupFormat = undefined;
+        }
+      }
+    }
+    if (elementParts && captureStart >= 0) {
+      elementParts.push(chunk.slice(captureStart));
+    }
+    if (keyParts && keyStart >= 0) {
+      keyParts.push(chunk.slice(keyStart));
+    }
+  };
+
+  const end = () => {
+    if (depth !== 0 || inString) {
+      throw new SyntaxError("JSON が途中で終わっています。");
+    }
+    return { entries: [...entries, ...groupPositionFixes(fixes)], format, records };
+  };
+
+  return { end, write };
 };

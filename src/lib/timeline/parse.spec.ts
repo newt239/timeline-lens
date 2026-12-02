@@ -1,12 +1,16 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import {
-  detectFormat,
-  groupPositionFixes,
-  mergeEntries,
-  parsePositionFix,
-  parseTimeline,
-} from "#/lib/timeline/parse";
+import { createSampleTimeline } from "#/features/loader/sample";
+import { createTimelineExtractor } from "#/lib/timeline/parse";
+
+const extract = (json: unknown, chunkSize = Number.POSITIVE_INFINITY) => {
+  const text = JSON.stringify(json);
+  const extractor = createTimelineExtractor();
+  for (let index = 0; index < text.length; index += chunkSize) {
+    extractor.write(text.slice(index, index + chunkSize));
+  }
+  return extractor.end();
+};
 
 const android = {
   semanticSegments: [
@@ -97,9 +101,9 @@ const legacy = {
   ],
 };
 
-describe("parseTimeline", () => {
+describe("形式ごとの読み込み", () => {
   test("Android の新形式を読み込める", () => {
-    const { entries, format } = parseTimeline(android);
+    const { entries, format } = extract(android);
     expect(format).toBe("ondevice-android");
     expect(entries.map((entry) => entry.kind)).toEqual(["visit", "activity", "path"]);
     expect(entries[0]).toMatchObject({
@@ -112,14 +116,14 @@ describe("parseTimeline", () => {
   });
 
   test("iOS の新形式を読み込め、Android と同じ結果になる", () => {
-    const { entries, format } = parseTimeline(ios);
+    const { entries, format } = extract(ios);
     expect(format).toBe("ondevice-ios");
     expect(entries[0]).toMatchObject({ placeId: "home-id", semanticType: "HOME" });
     expect(entries[1]).toMatchObject({ activityType: "IN_TRAIN", distanceMeters: 7200.5 });
   });
 
   test("Takeout の旧形式を読み込める", () => {
-    const { entries, format } = parseTimeline(legacy);
+    const { entries, format } = extract(legacy);
     expect(format).toBe("legacy");
     expect(entries[0]).toMatchObject({
       address: "東京都",
@@ -135,34 +139,55 @@ describe("parseTimeline", () => {
     });
   });
 
-  test("対応していない形式はエラーにする", () => {
-    expect(detectFormat({ locations: [] })).toBeUndefined();
-    expect(() => parseTimeline({ locations: [] })).toThrow("対応していない形式です");
+  test("対応する配列がなければ形式は未確定のまま", () => {
+    expect(extract({ locations: [{ a: 1 }] }, 4).format).toBeUndefined();
+  });
+
+  test("途中で切れた JSON はエラーにする", () => {
+    const extractor = createTimelineExtractor();
+    extractor.write('{"semanticSegments": [{"a": 1}');
+    expect(() => extractor.end()).toThrow(SyntaxError);
   });
 });
 
-test("mergeEntries は重複を除いて時刻順に並べる", () => {
-  const { entries } = parseTimeline(android);
-  const merged = mergeEntries(entries.toReversed(), entries);
-  expect(merged).toHaveLength(entries.length);
-  expect(merged.map((entry) => entry.start)).toEqual(
-    entries.map((entry) => entry.start).toSorted((a, b) => a - b),
-  );
+describe("分割して渡したときの読み込み", () => {
+  const sample = createSampleTimeline(3);
+  const expected = extract(sample).entries;
+
+  test.each([1, 7, 64, 100_000])("%d 文字ずつ渡しても一括と同じ結果になる", (size) => {
+    const withNoise = {
+      rawSignals: [{ position: { LatLng: "35.1°, 139.1°", note: 'quote " and ] } [ {' } }],
+      ...sample,
+      userLocationProfile: { frequentPlaces: [{ label: "semanticSegments" }] },
+    };
+    const result = extract(withNoise, size);
+    expect(result.format).toBe("ondevice-android");
+    expect(result.entries).toEqual(expected);
+  });
+
+  test("iOS のセグメント配列と旧形式も分割して読める", () => {
+    const ios = extract(sample.semanticSegments, 13);
+    expect(ios.format).toBe("ondevice-ios");
+    expect(ios.entries).toEqual(expected);
+    expect(extract(legacy, 5).entries).toEqual(extract(legacy).entries);
+  });
 });
 
 test("rawSignals の位置は誤差の大きい点を除き、時間の空いたところで区切る", () => {
-  const fix = (time: string, accuracyMeters: number) =>
-    parsePositionFix({
-      position: { LatLng: "35.0°, 139.0°", accuracyMeters, timestamp: time },
-    });
-  const fixes = [
-    fix("2026-01-01T00:00:00Z", 10),
-    fix("2026-01-01T00:01:00Z", 500),
-    fix("2026-01-01T00:02:00Z", 10),
-    fix("2026-01-01T01:00:00Z", 10),
-    fix("2026-01-01T01:01:00Z", 10),
-  ].filter((value) => value !== undefined);
-  expect(fixes).toHaveLength(4);
-  const paths = groupPositionFixes(fixes);
-  expect(paths.map((path) => path.points.length)).toStrictEqual([2, 2]);
+  const signal = (time: string, accuracyMeters: number) => ({
+    position: { LatLng: "35.0°, 139.0°", accuracyMeters, timestamp: time },
+  });
+  const { entries, records } = extract({
+    rawSignals: [
+      signal("2026-01-01T00:00:00Z", 10),
+      signal("2026-01-01T00:01:00Z", 500),
+      signal("2026-01-01T00:02:00Z", 10),
+      signal("2026-01-01T01:00:00Z", 10),
+      signal("2026-01-01T01:01:00Z", 10),
+    ],
+  });
+  expect(records).toHaveLength(5);
+  expect(entries.map((entry) => (entry.kind === "path" ? entry.points.length : 0))).toStrictEqual([
+    2, 2,
+  ]);
 });

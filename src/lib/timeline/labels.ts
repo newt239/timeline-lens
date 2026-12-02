@@ -1,3 +1,5 @@
+import type { SemanticType } from "#/lib/timeline/types";
+
 const ACTIVITY_LABELS: Record<string, string> = {
   CYCLING: "自転車",
   FLYING: "飛行機",
@@ -31,3 +33,8 @@ const ACTIVITY_COLORS: Record<string, string> = {
 };
 
 export const activityColor = (type: string) => ACTIVITY_COLORS[type] ?? "#868e96";
+
+export const SEMANTIC_LABELS: Partial<Record<SemanticType, string>> = {
+  HOME: "自宅",
+  WORK: "職場",
+};

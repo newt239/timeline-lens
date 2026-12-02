@@ -1,17 +1,14 @@
-import { endOfDateKey, startOfDateKey, toPeriodKey } from "#/lib/date";
+import { toPeriodKey } from "#/lib/date";
 
 import type { Granularity } from "#/lib/date";
 import type { LatLng } from "#/lib/geo";
-import type { SemanticType, TimelineEntry, Visit } from "#/lib/timeline/types";
+import type { SemanticType, TimelineEntry } from "#/lib/timeline/types";
 
-export type DateRange = { from: string; to: string };
-
-export type ActivityTotals = { count: number; distanceMeters: number; durationMs: number };
+type ActivityTotals = { count: number; distanceMeters: number; durationMs: number };
 
 export type PeriodStats = {
   key: string;
   visitCount: number;
-  uniquePlaceCount: number;
   stayMs: number;
   moveMs: number;
   distanceMeters: number;
@@ -26,16 +23,6 @@ export type PlaceStats = {
   semanticType: SemanticType;
   visitCount: number;
   stayMs: number;
-  alias: string;
-};
-
-const placeKey = (visit: Visit) =>
-  visit.placeId ?? `${visit.location.lat.toFixed(4)},${visit.location.lng.toFixed(4)}`;
-
-export const filterByRange = (entries: TimelineEntry[], range: DateRange) => {
-  const from = startOfDateKey(range.from);
-  const to = endOfDateKey(range.to);
-  return entries.filter((entry) => entry.start >= from && entry.start < to);
 };
 
 const emptyPeriod = (key: string): PeriodStats => ({
@@ -44,29 +31,22 @@ const emptyPeriod = (key: string): PeriodStats => ({
   key,
   moveMs: 0,
   stayMs: 0,
-  uniquePlaceCount: 0,
   visitCount: 0,
 });
 
-export const aggregateByPeriod = (entries: TimelineEntry[], granularity: Granularity) => {
+const aggregate = (entries: TimelineEntry[], keyOf: (start: number) => string) => {
   const periods = new Map<string, PeriodStats>();
-  const places = new Map<string, Set<string>>();
   for (const entry of entries) {
     if (entry.kind === "path") {
       continue;
     }
-    const key = toPeriodKey(entry.start, granularity);
-    let period = periods.get(key);
-    if (!period) {
-      period = emptyPeriod(key);
-      periods.set(key, period);
-      places.set(key, new Set());
-    }
+    const key = keyOf(entry.start);
+    const period = periods.get(key) ?? emptyPeriod(key);
+    periods.set(key, period);
     const duration = Math.max(0, entry.end - entry.start);
     if (entry.kind === "visit") {
       period.visitCount += 1;
       period.stayMs += duration;
-      places.get(key)?.add(placeKey(entry));
     } else {
       period.moveMs += duration;
       period.distanceMeters += entry.distanceMeters;
@@ -80,36 +60,28 @@ export const aggregateByPeriod = (entries: TimelineEntry[], granularity: Granula
       totals.durationMs += duration;
     }
   }
-  for (const [key, period] of periods) {
-    period.uniquePlaceCount = places.get(key)?.size ?? 0;
-  }
-  return [...periods.values()].toSorted((a, b) => a.key.localeCompare(b.key));
+  return periods;
 };
 
-export const summarize = (periods: PeriodStats[]) => {
-  const total = emptyPeriod("total");
-  for (const period of periods) {
-    total.visitCount += period.visitCount;
-    total.stayMs += period.stayMs;
-    total.moveMs += period.moveMs;
-    total.distanceMeters += period.distanceMeters;
-    for (const [type, totals] of Object.entries(period.byActivity)) {
-      const sum = (total.byActivity[type] ??= { count: 0, distanceMeters: 0, durationMs: 0 });
-      sum.count += totals.count;
-      sum.distanceMeters += totals.distanceMeters;
-      sum.durationMs += totals.durationMs;
-    }
-  }
-  return total;
-};
+export const aggregateByPeriod = (entries: TimelineEntry[], granularity: Granularity) =>
+  [...aggregate(entries, (start) => toPeriodKey(start, granularity)).values()].toSorted((a, b) =>
+    a.key.localeCompare(b.key),
+  );
 
-export const rankPlaces = (entries: TimelineEntry[]): PlaceStats[] => {
-  const places = new Map<string, Omit<PlaceStats, "alias">>();
+export const summarize = (entries: TimelineEntry[]) =>
+  aggregate(entries, () => "total").get("total") ?? emptyPeriod("total");
+
+export const rankActivities = (byActivity: Record<string, ActivityTotals>) =>
+  Object.entries(byActivity).toSorted(([, a], [, b]) => b.distanceMeters - a.distanceMeters);
+
+export const rankPlaces = (entries: TimelineEntry[]) => {
+  const places = new Map<string, PlaceStats>();
   for (const entry of entries) {
     if (entry.kind !== "visit") {
       continue;
     }
-    const key = placeKey(entry);
+    const key =
+      entry.placeId ?? `${entry.location.lat.toFixed(4)},${entry.location.lng.toFixed(4)}`;
     const place = places.get(key) ?? {
       key,
       location: entry.location,
@@ -130,12 +102,7 @@ export const rankPlaces = (entries: TimelineEntry[]): PlaceStats[] => {
     }
     places.set(key, place);
   }
-  return [...places.values()]
-    .toSorted((a, b) => b.stayMs - a.stayMs || b.visitCount - a.visitCount)
-    .map((place, index) => ({ ...place, alias: `P${index + 1}` }));
+  return [...places.values()].toSorted(
+    (a, b) => b.stayMs - a.stayMs || b.visitCount - a.visitCount,
+  );
 };
-
-export const mainActivity = (byActivity: Record<string, ActivityTotals>) =>
-  Object.entries(byActivity).toSorted(
-    ([, a], [, b]) => b.distanceMeters - a.distanceMeters,
-  )[0]?.[0];
