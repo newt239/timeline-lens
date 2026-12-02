@@ -5,7 +5,7 @@ import type { LoadProgress, LoadResult, WorkerResponse } from "#/lib/timeline/lo
 const STALL_TIMEOUT_MS = 30_000;
 const STALL_CHECK_MS = 1000;
 
-export const STALLED_MESSAGE =
+const STALLED_MESSAGE =
   "読み込みが進まなくなりました。ファイルを端末に保存してから選び直してください。";
 
 const WORKER_FAILED_MESSAGE = "ファイルの解析中にエラーが発生しました。";
