@@ -10,9 +10,9 @@ import type { DateRange } from "#/lib/timeline/stats";
 type Props = {
   range: DateRange;
   fullRange: DateRange;
-  granularity: Granularity;
+  granularity?: Granularity;
   onRangeChange: (range: DateRange) => void;
-  onGranularityChange: (granularity: Granularity) => void;
+  onGranularityChange?: (granularity: Granularity) => void;
 };
 
 const GRANULARITIES: { id: Granularity; label: string }[] = [
@@ -103,25 +103,27 @@ export const RangeControls = ({
           </RangeCalendar>
         </DateRangePicker.Popover>
       </DateRangePicker>
-      <Tabs
-        selectedKey={granularity}
-        onSelectionChange={(key) => {
-          if (isGranularity(key)) {
-            onGranularityChange(key);
-          }
-        }}
-      >
-        <Tabs.ListContainer>
-          <Tabs.List aria-label="集計単位">
-            {GRANULARITIES.map((item) => (
-              <Tabs.Tab key={item.id} id={item.id} className="px-5 font-bold">
-                {item.label}
-                <Tabs.Indicator />
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-        </Tabs.ListContainer>
-      </Tabs>
+      {granularity && onGranularityChange && (
+        <Tabs
+          selectedKey={granularity}
+          onSelectionChange={(key) => {
+            if (isGranularity(key)) {
+              onGranularityChange(key);
+            }
+          }}
+        >
+          <Tabs.ListContainer>
+            <Tabs.List aria-label="集計単位">
+              {GRANULARITIES.map((item) => (
+                <Tabs.Tab key={item.id} id={item.id} className="px-5 font-bold">
+                  {item.label}
+                  <Tabs.Indicator />
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+          </Tabs.ListContainer>
+        </Tabs>
+      )}
       <Button
         variant="ghost"
         isDisabled={isFull}

@@ -20,3 +20,31 @@ body {
     scroll-behavior: smooth;
   }
 }
+
+.leaflet-popup-content-wrapper {
+  border-radius: 1rem;
+  background: var(--overlay);
+  color: var(--overlay-foreground);
+  box-shadow: var(--overlay-shadow, 0 8px 24px rgb(0 0 0 / 0.18));
+}
+
+.leaflet-popup-tip {
+  background: var(--overlay);
+}
+
+.leaflet-popup-content {
+  margin: 14px 36px 14px 18px;
+  min-width: 220px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.leaflet-popup-content p {
+  margin: 0;
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  top: 6px;
+  right: 6px;
+  color: var(--overlay-foreground);
+}

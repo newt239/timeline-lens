@@ -2,8 +2,8 @@ import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
 
 const DB_NAME = "timeline-lens";
 const STORE_NAME = "datasets";
-const CURRENT_KEY = "current-v2";
-const LEGACY_KEYS = ["current"];
+const CURRENT_KEY = "current-v3";
+const LEGACY_KEYS = ["current", "current-v2"];
 
 export type StoredDataset = { entries: TimelineEntry[]; records: RawRecord[] };
 
