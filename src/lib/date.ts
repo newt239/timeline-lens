@@ -40,8 +40,36 @@ export const periodRange = (key: string, granularity: Granularity) => {
   return { from: key, to: key };
 };
 
-export const periodLabel = (key: string, granularity: Granularity) =>
-  granularity === "week" ? `${key} の週` : key;
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+const splitDateKey = (key: string) => {
+  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
+  return { day, month, year };
+};
+
+export const formatDateKey = (key: string, withYear = true) => {
+  const { day, month, year } = splitDateKey(key);
+  return withYear ? `${year}年${month}月${day}日` : `${month}月${day}日`;
+};
+
+export const formatDate = (time: number) => formatDateKey(toDateKey(time));
+
+export const formatRange = (from: string, to: string) => {
+  const sameYear = from.slice(0, 4) === to.slice(0, 4);
+  return `${formatDateKey(from)} 〜 ${formatDateKey(to, !sameYear)}`;
+};
+
+const formatMonthKey = (key: string) => {
+  const { month, year } = splitDateKey(key);
+  return `${year}年${month}月`;
+};
+
+export const periodLabel = (key: string, granularity: Granularity) => {
+  if (granularity === "month") {
+    return formatMonthKey(key);
+  }
+  return granularity === "week" ? `${formatDateKey(key)}の週` : formatDateKey(key);
+};
 
 const timeFormatter = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit" });
 
@@ -92,17 +120,16 @@ export const recentRange = (fromKey: string, toKey: string, days: number) => {
   return { from: start > fromKey ? start : fromKey, to: toKey };
 };
 
-const shortDayFormatter = new Intl.DateTimeFormat("ja-JP", {
-  day: "numeric",
-  month: "numeric",
-  weekday: "short",
-});
+export const axisLabel = (key: string, granularity: Granularity) => {
+  const { day, month, year } = splitDateKey(key);
+  return granularity === "month" ? `${year}年${month}月` : `${month}月${day}日`;
+};
 
 export const shortPeriodLabel = (key: string, granularity: Granularity) => {
   if (granularity === "month") {
-    const [year, month] = key.split("-");
-    return `${year}年${Number(month)}月`;
+    return formatMonthKey(key);
   }
-  const label = shortDayFormatter.format(startOfDateKey(key));
+  const weekday = WEEKDAYS[new Date(startOfDateKey(key)).getDay()] ?? "";
+  const label = `${formatDateKey(key, false)}(${weekday})`;
   return granularity === "week" ? `${label}〜` : label;
 };

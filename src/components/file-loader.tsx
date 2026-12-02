@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 
 import { Alert, Button, Card, Disclosure, Label, ProgressBar } from "@heroui/react";
-import { FlaskIcon, LockSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { FlaskIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 
 import { loadTimelineFiles } from "#/lib/timeline/load-files";
 import { parseTimeline } from "#/lib/timeline/parse";
@@ -10,8 +10,10 @@ import { createSampleTimeline } from "#/lib/timeline/sample";
 import type { LoadProgress } from "#/lib/timeline/load-messages";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
+export type LoadSource = "file" | "sample";
+
 type Props = {
-  onLoad: (entries: TimelineEntry[]) => void;
+  onLoad: (entries: TimelineEntry[], source: LoadSource) => void;
 };
 
 const NO_FILE_MESSAGE =
@@ -53,7 +55,7 @@ export const FileLoader = ({ onLoad }: Props) => {
         setProgress(undefined);
         return;
       }
-      onLoad(entries);
+      onLoad(entries, "file");
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : String(error_));
       setProgress(undefined);
@@ -67,17 +69,7 @@ export const FileLoader = ({ onLoad }: Props) => {
 
   return (
     <section className="mx-auto flex w-full max-w-xl flex-col gap-6 pt-6 sm:pt-16">
-      <div className="flex flex-col gap-3">
-        <h1 className="text-3xl leading-tight font-bold sm:text-5xl">
-          タイムラインを、
-          <br />
-          必要な分だけ。
-        </h1>
-        <p className="flex items-center gap-1.5 text-sm font-bold">
-          <LockSimpleIcon aria-hidden className="text-success" weight="bold" />
-          解析はこの端末の中だけ。どこにも送信しません
-        </p>
-      </div>
+      <h1 className="sr-only">ファイルを読み込む</h1>
 
       <Card
         className={`border-2 border-dashed transition-colors ${isDragging ? "border-accent bg-accent-soft" : "border-default"}`}
@@ -169,7 +161,7 @@ export const FileLoader = ({ onLoad }: Props) => {
           variant="ghost"
           isDisabled={progress !== undefined}
           onPress={() => {
-            onLoad(parseTimeline(createSampleTimeline()).entries);
+            onLoad(parseTimeline(createSampleTimeline()).entries, "sample");
           }}
         >
           <FlaskIcon aria-hidden weight="bold" />

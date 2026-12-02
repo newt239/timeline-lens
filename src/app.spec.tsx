@@ -8,10 +8,10 @@ vi.mock("#/components/timeline-map", () => ({ TimelineMap: () => null }));
 test("サンプルデータを読み込むと統計とエクスポートが表示される", async () => {
   render(<App />);
 
-  fireEvent.click(screen.getByRole("button", { name: "サンプルで試す" }));
+  fireEvent.click(await screen.findByRole("button", { name: "サンプルで試す" }));
 
   expect(await screen.findByText("日ごとの推移")).toBeInTheDocument();
   expect(screen.getByText("AI に渡す")).toBeInTheDocument();
   const preview = screen.getByLabelText<HTMLTextAreaElement>("出力のプレビュー");
-  expect(preview.value).toContain("# 移動履歴 (2026-11-01 〜 2026-11-21)");
+  expect(preview.value).toContain("# 移動履歴 (2026年11月1日 〜 11月21日)");
 });

@@ -2,6 +2,8 @@ import {
   formatDistance,
   formatDuration,
   formatTime,
+  formatDateKey,
+  formatRange,
   periodLabel,
   timeZoneName,
   toDateKey,
@@ -252,7 +254,7 @@ const markdownTable = (headers: string[], rows: (number | string)[][]) =>
 
 const toMarkdown = (document: ExportDocument) => {
   const lines: string[] = [
-    `# 移動履歴 (${document.period.from} 〜 ${document.period.to})`,
+    `# 移動履歴 (${formatRange(document.period.from, document.period.to)})`,
     "",
     document.description,
     `タイムゾーン: ${document.timeZone}`,
@@ -307,7 +309,7 @@ const toMarkdown = (document: ExportDocument) => {
     for (const visit of document.visits) {
       if (visit.date !== currentDate) {
         currentDate = visit.date;
-        lines.push("", `### ${currentDate}`, "");
+        lines.push("", `### ${formatDateKey(currentDate)}`, "");
       }
       lines.push(`- ${visit.start}〜${visit.end} (${visit.duration}) ${visit.place}`);
     }
@@ -318,7 +320,7 @@ const toMarkdown = (document: ExportDocument) => {
     for (const move of document.moves) {
       if (move.date !== currentDate) {
         currentDate = move.date;
-        lines.push("", `### ${currentDate}`, "");
+        lines.push("", `### ${formatDateKey(currentDate)}`, "");
       }
       const route =
         move.from || move.to

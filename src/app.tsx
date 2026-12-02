@@ -1,12 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import { Button, Card, Tabs, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import { Alert, Card, Spinner, Tabs, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import {
-  FolderOpenIcon,
+  ChartBarIcon,
   FootprintsIcon,
   MapPinIcon,
   MapTrifoldIcon,
   PathIcon,
+  RobotIcon,
+  SquaresFourIcon,
 } from "@phosphor-icons/react";
 
 import { ExportPanel } from "#/components/export-panel";
@@ -14,13 +16,17 @@ import { FileLoader } from "#/components/file-loader";
 import { PeriodChart } from "#/components/period-chart";
 import { PeriodTable } from "#/components/period-table";
 import { RangeControls } from "#/components/range-controls";
+import { SectionNav } from "#/components/section-nav";
 import { StatTiles } from "#/components/stat-tiles";
 import { TimelineMap } from "#/components/timeline-map";
 import { ActivityBreakdown, TopPlaces } from "#/components/top-places";
 import { periodRange, recentRange, toDateKey } from "#/lib/date";
 import { aggregateByPeriod, filterByRange, rankPlaces, summarize } from "#/lib/timeline/stats";
+import { clearStoredEntries, loadStoredEntries, saveEntries } from "#/lib/timeline/storage";
 
+import type { LoadSource } from "#/components/file-loader";
 import type { ChartMetric } from "#/components/period-chart";
+import type { NavItem } from "#/components/section-nav";
 import type { Granularity } from "#/lib/date";
 import type { DateRange } from "#/lib/timeline/stats";
 import type { TimelineEntry } from "#/lib/timeline/types";
@@ -33,8 +39,20 @@ const GRANULARITY_LABELS: Record<Granularity, string> = { day: "日", month: "�
 
 const INITIAL_DAYS = 30;
 
+const NAV_ITEMS: NavItem[] = [
+  { icon: SquaresFourIcon, id: "summary", label: "概要" },
+  { icon: MapTrifoldIcon, id: "map", label: "地図" },
+  { icon: MapPinIcon, id: "places", label: "場所" },
+  { icon: ChartBarIcon, id: "trend", label: "推移" },
+  { icon: RobotIcon, id: "export", label: "出力" },
+];
+
+const SECTION_CLASS = "scroll-mt-4";
+
 export const App = () => {
   const [dataset, setDataset] = useState<Dataset>();
+  const [isRestoring, setIsRestoring] = useState(true);
+  const [storageError, setStorageError] = useState<string>();
   const [range, setRange] = useState<DateRange>({ from: "", to: "" });
   const [granularity, setGranularity] = useState<Granularity>("day");
   const [metric, setMetric] = useState<ChartMetric>("distance");
@@ -50,7 +68,7 @@ export const App = () => {
   const total = useMemo(() => summarize(periods), [periods]);
   const topPlaces = useMemo(() => rankPlaces(filtered).slice(0, 5), [filtered]);
 
-  const handleLoad = (entries: TimelineEntry[]) => {
+  const showEntries = (entries: TimelineEntry[]) => {
     const fullRange = {
       from: toDateKey(entries[0]?.start ?? Date.now()),
       to: toDateKey(entries.at(-1)?.start ?? Date.now()),
@@ -59,40 +77,88 @@ export const App = () => {
     setRange(recentRange(fullRange.from, fullRange.to, INITIAL_DAYS));
   };
 
+  useEffect(() => {
+    let isActive = true;
+    loadStoredEntries()
+      .then((entries) => {
+        if (isActive && entries && entries.length > 0) {
+          showEntries(entries);
+        }
+      })
+      .catch(() => {
+        if (isActive) {
+          setStorageError("保存したデータを読み出せませんでした。");
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setIsRestoring(false);
+        }
+      });
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  const handleLoad = (entries: TimelineEntry[], source: LoadSource) => {
+    setStorageError(undefined);
+    showEntries(entries);
+    if (source === "file") {
+      saveEntries(entries).catch(() => {
+        setStorageError("端末に保存できませんでした。リロードすると読み込み直しが必要です。");
+      });
+    }
+  };
+
+  const handleClear = () => {
+    setDataset(undefined);
+    setStorageError(undefined);
+    window.scrollTo({ top: 0 });
+    clearStoredEntries().catch(() => {
+      setStorageError("保存したデータを消去できませんでした。");
+    });
+  };
+
   return (
-    <div className="min-h-dvh">
+    <div className={`min-h-dvh ${dataset ? "pb-28 lg:pb-8 lg:pl-28" : ""}`}>
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4">
         <span className="flex items-center gap-2 text-lg font-bold">
           <MapTrifoldIcon aria-hidden className="size-6 text-accent" weight="fill" />
           Timeline Lens
         </span>
-        {dataset && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onPress={() => {
-              setDataset(undefined);
-            }}
-          >
-            <FolderOpenIcon aria-hidden weight="bold" />
-            別のファイル
-          </Button>
-        )}
       </header>
       <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 pb-16">
-        {dataset ? (
+        {storageError && (
+          <Alert status="danger">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Title>{storageError}</Alert.Title>
+            </Alert.Content>
+          </Alert>
+        )}
+        {isRestoring ? (
+          <div className="flex justify-center py-24">
+            <Spinner aria-label="保存したデータを読み出し中" />
+          </div>
+        ) : dataset ? (
           <>
-            <RangeControls
-              range={range}
-              fullRange={dataset.fullRange}
-              granularity={granularity}
-              onRangeChange={setRange}
-              onGranularityChange={setGranularity}
-            />
+            <section
+              id="summary"
+              aria-label="概要"
+              className={`flex flex-col gap-4 ${SECTION_CLASS}`}
+            >
+              <RangeControls
+                range={range}
+                fullRange={dataset.fullRange}
+                granularity={granularity}
+                onRangeChange={setRange}
+                onGranularityChange={setGranularity}
+              />
 
-            <StatTiles total={total} />
+              <StatTiles total={total} />
+            </section>
 
-            <Card className="overflow-hidden p-0">
+            <Card id="map" className={`overflow-hidden p-0 ${SECTION_CLASS}`}>
               <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3 px-4 pt-4">
                 <Card.Title className="text-lg font-bold">地図</Card.Title>
                 <ToggleButtonGroup
@@ -129,12 +195,12 @@ export const App = () => {
               />
             </Card>
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div id="places" className={`grid gap-4 md:grid-cols-2 ${SECTION_CLASS}`}>
               <TopPlaces places={topPlaces} />
               <ActivityBreakdown byActivity={total.byActivity} />
             </div>
 
-            <Card>
+            <Card id="trend" className={SECTION_CLASS}>
               <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3">
                 <Card.Title className="text-lg font-bold">
                   {GRANULARITY_LABELS[granularity]}ごとの推移
@@ -172,7 +238,10 @@ export const App = () => {
               </Card.Content>
             </Card>
 
-            <ExportPanel entries={dataset.entries} range={range} granularity={granularity} />
+            <section id="export" aria-label="出力" className={SECTION_CLASS}>
+              <ExportPanel entries={dataset.entries} range={range} granularity={granularity} />
+            </section>
+            <SectionNav items={NAV_ITEMS} onClear={handleClear} />
           </>
         ) : (
           <FileLoader onLoad={handleLoad} />

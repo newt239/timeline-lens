@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 import { Button, DateField, DateRangePicker, Label, RangeCalendar, Tabs } from "@heroui/react";
 import { parseDate } from "@internationalized/date";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
@@ -18,6 +20,27 @@ const GRANULARITIES: { id: Granularity; label: string }[] = [
   { id: "week", label: "週" },
   { id: "month", label: "月" },
 ];
+
+type DateSegment = ComponentProps<typeof DateField.Segment>["segment"];
+
+const SEGMENT_UNITS: Partial<Record<DateSegment["type"], string>> = {
+  day: "日",
+  month: "月",
+  year: "年",
+};
+
+const renderSegment = (segment: DateSegment) => {
+  if (segment.type === "literal") {
+    return <span aria-hidden />;
+  }
+  const unit = SEGMENT_UNITS[segment.type];
+  return (
+    <span className="inline-flex items-baseline">
+      <DateField.Segment segment={segment} />
+      {unit && <span aria-hidden>{unit}</span>}
+    </span>
+  );
+};
 
 const isGranularity = (value: unknown): value is Granularity =>
   value === "day" || value === "week" || value === "month";
@@ -45,13 +68,9 @@ export const RangeControls = ({
       >
         <Label className="text-sm font-bold">期間</Label>
         <DateField.Group fullWidth>
-          <DateField.Input slot="start">
-            {(segment) => <DateField.Segment segment={segment} />}
-          </DateField.Input>
-          <DateRangePicker.RangeSeparator />
-          <DateField.Input slot="end">
-            {(segment) => <DateField.Segment segment={segment} />}
-          </DateField.Input>
+          <DateField.Input slot="start">{renderSegment}</DateField.Input>
+          <DateRangePicker.RangeSeparator>〜</DateRangePicker.RangeSeparator>
+          <DateField.Input slot="end">{renderSegment}</DateField.Input>
           <DateField.Suffix>
             <DateRangePicker.Trigger>
               <DateRangePicker.TriggerIndicator />
