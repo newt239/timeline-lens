@@ -18,17 +18,6 @@ export const KeyGuidePage = () => (
     </header>
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 pb-16">
       <h1 className="text-3xl font-bold sm:text-4xl">キーの解説</h1>
-      <nav aria-label="形式" className="flex flex-wrap gap-2">
-        {KEY_SECTIONS.map((section) => (
-          <a
-            key={section.id}
-            href={`#${section.id}`}
-            className="rounded-full bg-accent-soft px-4 py-1.5 font-mono text-sm font-bold text-accent-soft-foreground"
-          >
-            {section.title}
-          </a>
-        ))}
-      </nav>
       {KEY_SECTIONS.map((section) => (
         <Card key={section.id} id={section.id} className="scroll-mt-4">
           <Card.Header className="flex flex-col items-start gap-1">

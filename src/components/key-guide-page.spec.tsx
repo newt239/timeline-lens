@@ -14,8 +14,9 @@ test("形式ごとにキーの解説表を出し、フッターにリンクを�
     "href",
     "https://github.com/newt239/timeline-lens",
   );
-  expect(screen.getByRole("link", { name: "開発者" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "newt239" })).toHaveAttribute(
     "href",
     "https://x.com/newt239",
   );
+  expect(screen.queryByRole("navigation", { name: "形式" })).not.toBeInTheDocument();
 });
