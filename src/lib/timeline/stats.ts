@@ -29,7 +29,7 @@ export type PlaceStats = {
   alias: string;
 };
 
-export const placeKey = (visit: Visit) =>
+const placeKey = (visit: Visit) =>
   visit.placeId ?? `${visit.location.lat.toFixed(4)},${visit.location.lng.toFixed(4)}`;
 
 export const filterByRange = (entries: TimelineEntry[], range: DateRange) => {

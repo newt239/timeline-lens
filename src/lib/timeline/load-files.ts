@@ -50,7 +50,7 @@ const loadInWorker = async (
         onProgress(message);
       } else if (message.type === "done") {
         finish(() => {
-          resolve({ entries: message.entries, formats: message.formats });
+          resolve({ entries: message.entries, formats: message.formats, records: message.records });
         });
       } else {
         finish(() => {

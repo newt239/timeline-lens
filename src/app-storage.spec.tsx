@@ -1,0 +1,28 @@
+import "fake-indexeddb/auto";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vite-plus/test";
+
+import { App } from "#/app";
+import { createSampleTimeline } from "#/lib/timeline/sample";
+import { loadStoredDataset, saveDataset } from "#/lib/timeline/storage";
+import { createTimelineExtractor } from "#/lib/timeline/stream-extract";
+
+vi.mock("#/components/timeline-map", () => ({ TimelineMap: () => null }));
+
+test("保存したデータをリロード後に復元し、消去ボタンで消せる", async () => {
+  const extractor = createTimelineExtractor();
+  extractor.write(JSON.stringify(createSampleTimeline()));
+  const { entries, records } = extractor.end();
+  await saveDataset({ entries, records });
+
+  render(<App />);
+
+  expect(await screen.findByRole("link", { name: "概要" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "データを消去" }));
+
+  expect(await screen.findByRole("button", { name: "サンプルで試す" })).toBeInTheDocument();
+  await waitFor(async () => {
+    expect(await loadStoredDataset()).toBeUndefined();
+  });
+});

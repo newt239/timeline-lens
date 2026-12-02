@@ -1,13 +1,21 @@
-import { FORMAT_ARRAY_KEYS, parseElement } from "#/lib/timeline/parse";
+import {
+  FORMAT_ARRAY_KEYS,
+  parseElement,
+  RECORD_GROUP_KEYS,
+  toRawRecord,
+} from "#/lib/timeline/parse";
 
-import type { TimelineEntry, TimelineFormat } from "#/lib/timeline/types";
+import type { RawRecord, RecordGroup, TimelineEntry, TimelineFormat } from "#/lib/timeline/types";
 
 const OPEN = new Set(["{", "["]);
 const CLOSE = new Set(["}", "]"]);
 
 export const createTimelineExtractor = () => {
   const entries: TimelineEntry[] = [];
+  const records: RawRecord[] = [];
   let format: TimelineFormat | undefined;
+  let group: RecordGroup | undefined;
+  let groupFormat: TimelineFormat | undefined;
   let depth = 0;
   let inString = false;
   let escaped = false;
@@ -17,12 +25,19 @@ export const createTimelineExtractor = () => {
   let elementParts: string[] | undefined;
 
   const finishElement = (last: string) => {
-    if (!elementParts || !format) {
+    if (!elementParts || !group) {
       return;
     }
     elementParts.push(last);
-    entries.push(...parseElement(format, JSON.parse(elementParts.join(""))));
+    const data: unknown = JSON.parse(elementParts.join(""));
     elementParts = undefined;
+    if (groupFormat) {
+      entries.push(...parseElement(groupFormat, data));
+    }
+    const record = toRawRecord(group, data);
+    if (record) {
+      records.push(record);
+    }
   };
 
   const write = (chunk: string) => {
@@ -55,11 +70,16 @@ export const createTimelineExtractor = () => {
       } else if (char !== undefined && OPEN.has(char)) {
         if (depth === 0 && char === "[") {
           format = "ondevice-ios";
+          group = "root";
+          groupFormat = format;
           arrayDepth = 1;
         } else if (depth === 1 && char === "[" && arrayDepth === undefined) {
-          const detected = FORMAT_ARRAY_KEYS[lastKey];
-          if (detected) {
-            format = detected;
+          const detectedGroup = RECORD_GROUP_KEYS[lastKey];
+          if (detectedGroup) {
+            const detectedFormat = FORMAT_ARRAY_KEYS[lastKey];
+            format = detectedFormat ?? format;
+            group = detectedGroup;
+            groupFormat = detectedFormat;
             arrayDepth = 2;
           }
         } else if (arrayDepth !== undefined && depth === arrayDepth) {
@@ -74,6 +94,8 @@ export const createTimelineExtractor = () => {
           captureStart = -1;
         } else if (arrayDepth !== undefined && depth === arrayDepth - 1) {
           arrayDepth = undefined;
+          group = undefined;
+          groupFormat = undefined;
         }
       }
     }
@@ -89,7 +111,7 @@ export const createTimelineExtractor = () => {
     if (depth !== 0 || inString) {
       throw new SyntaxError("JSON が途中で終わっています。");
     }
-    return { entries, format };
+    return { entries, format, records };
   };
 
   return { end, write };

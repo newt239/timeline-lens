@@ -3,6 +3,8 @@ import { haversineMeters, parseLatLng } from "#/lib/geo";
 import type { LatLng } from "#/lib/geo";
 import type {
   Activity,
+  RawRecord,
+  RecordGroup,
   SemanticType,
   TimelineEntry,
   TimelineFormat,
@@ -216,6 +218,53 @@ const parseLegacyObject = (object: unknown): TimelineEntry[] => {
 export const FORMAT_ARRAY_KEYS: Record<string, TimelineFormat> = {
   semanticSegments: "ondevice-android",
   timelineObjects: "legacy",
+};
+
+export const RECORD_GROUP_KEYS: Record<string, RecordGroup> = {
+  rawSignals: "rawSignals",
+  semanticSegments: "semanticSegments",
+  timelineObjects: "timelineObjects",
+};
+
+const firstTime = (...values: unknown[]) => {
+  for (const value of values) {
+    const time = parseTime(value);
+    if (time !== undefined) {
+      return time;
+    }
+  }
+  return;
+};
+
+const recordTimeSpan = (group: RecordGroup, data: unknown) => {
+  if (group === "rawSignals") {
+    const time = firstTime(
+      dig(data, "position", "timestamp"),
+      dig(data, "activityRecord", "timestamp"),
+      dig(data, "wifiScan", "deliveryTime"),
+    );
+    return time === undefined ? undefined : { end: time, start: time };
+  }
+  if (group === "timelineObjects") {
+    const segment = dig(data, "placeVisit") ?? dig(data, "activitySegment");
+    const start = firstTime(
+      dig(segment, "duration", "startTimestamp"),
+      dig(segment, "duration", "startTimestampMs"),
+    );
+    const end = firstTime(
+      dig(segment, "duration", "endTimestamp"),
+      dig(segment, "duration", "endTimestampMs"),
+    );
+    return start === undefined || end === undefined ? undefined : { end, start };
+  }
+  const start = parseTime(dig(data, "startTime"));
+  const end = parseTime(dig(data, "endTime"));
+  return start === undefined || end === undefined ? undefined : { end, start };
+};
+
+export const toRawRecord = (group: RecordGroup, data: unknown): RawRecord | undefined => {
+  const span = recordTimeSpan(group, data);
+  return span ? { data, group, ...span } : undefined;
 };
 
 export const parseElement = (format: TimelineFormat, element: unknown) =>

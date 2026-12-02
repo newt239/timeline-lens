@@ -41,8 +41,3 @@ export const haversineMeters = (a: LatLng, b: LatLng) => {
     Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(h));
 };
-
-export const roundLatLng = ({ lat, lng }: LatLng, digits: number): LatLng => {
-  const factor = 10 ** digits;
-  return { lat: Math.round(lat * factor) / factor, lng: Math.round(lng * factor) / factor };
-};

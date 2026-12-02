@@ -1,21 +1,30 @@
 import { useId, useRef, useState } from "react";
 
 import { Alert, Button, Card, Disclosure, Label, ProgressBar } from "@heroui/react";
-import { FlaskIcon, LockSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import { FlaskIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 
 import { loadTimelineFiles } from "#/lib/timeline/load-files";
-import { parseTimeline } from "#/lib/timeline/parse";
 import { createSampleTimeline } from "#/lib/timeline/sample";
+import { createTimelineExtractor } from "#/lib/timeline/stream-extract";
 
 import type { LoadProgress } from "#/lib/timeline/load-messages";
-import type { TimelineEntry } from "#/lib/timeline/types";
+import type { StoredDataset } from "#/lib/timeline/storage";
+
+export type LoadSource = "file" | "sample";
 
 type Props = {
-  onLoad: (entries: TimelineEntry[]) => void;
+  onLoad: (dataset: StoredDataset, source: LoadSource) => void;
 };
 
 const NO_FILE_MESSAGE =
   "ファイルを受け取れませんでした。クラウド上のファイルは、いったん端末に保存してから選び直してください。";
+
+const loadSample = (): StoredDataset => {
+  const extractor = createTimelineExtractor();
+  extractor.write(JSON.stringify(createSampleTimeline()));
+  const { entries, records } = extractor.end();
+  return { entries, records };
+};
 
 const progressLabel = (progress: LoadProgress) => {
   const suffix = progress.fileCount > 1 ? ` (${progress.fileIndex + 1}/${progress.fileCount})` : "";
@@ -47,13 +56,13 @@ export const FileLoader = ({ onLoad }: Props) => {
       totalBytes: files.reduce((sum, file) => sum + file.size, 0),
     });
     try {
-      const { entries } = await loadTimelineFiles(files, setProgress);
+      const { entries, records } = await loadTimelineFiles(files, setProgress);
       if (entries.length === 0) {
         setError("滞在・移動の記録が見つかりませんでした。");
         setProgress(undefined);
         return;
       }
-      onLoad(entries);
+      onLoad({ entries, records }, "file");
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : String(error_));
       setProgress(undefined);
@@ -67,17 +76,7 @@ export const FileLoader = ({ onLoad }: Props) => {
 
   return (
     <section className="mx-auto flex w-full max-w-xl flex-col gap-6 pt-6 sm:pt-16">
-      <div className="flex flex-col gap-3">
-        <h1 className="text-3xl leading-tight font-bold sm:text-5xl">
-          タイムラインを、
-          <br />
-          必要な分だけ。
-        </h1>
-        <p className="flex items-center gap-1.5 text-sm font-bold">
-          <LockSimpleIcon aria-hidden className="text-success" weight="bold" />
-          解析はこの端末の中だけ。どこにも送信しません
-        </p>
-      </div>
+      <h1 className="sr-only">ファイルを読み込む</h1>
 
       <Card
         className={`border-2 border-dashed transition-colors ${isDragging ? "border-accent bg-accent-soft" : "border-default"}`}
@@ -169,7 +168,7 @@ export const FileLoader = ({ onLoad }: Props) => {
           variant="ghost"
           isDisabled={progress !== undefined}
           onPress={() => {
-            onLoad(parseTimeline(createSampleTimeline()).entries);
+            onLoad(loadSample(), "sample");
           }}
         >
           <FlaskIcon aria-hidden weight="bold" />

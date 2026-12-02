@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 
 import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 
-import { formatDistance, formatDuration, formatTime, toDateKey } from "#/lib/date";
+import { formatDistance, formatDuration, formatDate, formatTime } from "#/lib/date";
 import { activityColor, activityLabel } from "#/lib/timeline/labels";
 
 import type { LatLng } from "#/lib/geo";
@@ -32,7 +32,7 @@ const FitBounds = ({ bounds }: { bounds: LatLngBoundsExpression | undefined }) =
 };
 
 const describeRange = (start: number, end: number) =>
-  `${toDateKey(start)} ${formatTime(start)}〜${formatTime(end)} (${formatDuration(end - start)})`;
+  `${formatDate(start)} ${formatTime(start)}〜${formatTime(end)} (${formatDuration(end - start)})`;
 
 export const TimelineMap = ({ entries, layers }: Props) => {
   const bounds = useMemo<LatLngBoundsExpression | undefined>(() => {
@@ -72,7 +72,7 @@ export const TimelineMap = ({ entries, layers }: Props) => {
 
   return (
     <MapContainer
-      className="h-[420px] w-full sm:h-[520px]"
+      className="h-[62dvh] min-h-[360px] w-full"
       center={[35.681, 139.767]}
       zoom={11}
       preferCanvas

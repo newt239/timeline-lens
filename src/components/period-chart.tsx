@@ -1,4 +1,4 @@
-import { formatDistance, formatDuration, periodLabel } from "#/lib/date";
+import { axisLabel, formatDistance, formatDuration, periodLabel } from "#/lib/date";
 
 import type { Granularity } from "#/lib/date";
 import type { PeriodStats } from "#/lib/timeline/stats";
@@ -53,7 +53,7 @@ export const PeriodChart = ({ periods, granularity, metric }: Props) => {
               />
               {index % labelEvery === 0 && (
                 <text className="fill-foreground text-[10px]" x={0} y={HEIGHT + 14}>
-                  {period.key.slice(5)}
+                  {axisLabel(period.key, granularity)}
                 </text>
               )}
             </g>

@@ -3,7 +3,7 @@ import { streamFileText } from "#/lib/timeline/read-file";
 import { createTimelineExtractor } from "#/lib/timeline/stream-extract";
 
 import type { LoadProgress, LoadResult } from "#/lib/timeline/load-messages";
-import type { TimelineEntry, TimelineFormat } from "#/lib/timeline/types";
+import type { RawRecord, TimelineEntry, TimelineFormat } from "#/lib/timeline/types";
 
 const PROGRESS_INTERVAL_MS = 100;
 
@@ -23,6 +23,7 @@ export const readTimelineFiles = async (
 ): Promise<LoadResult> => {
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
   const lists: TimelineEntry[][] = [];
+  let records: RawRecord[] = [];
   const formats = new Set<TimelineFormat>();
   let doneBytes = 0;
   let lastPostedAt = 0;
@@ -53,6 +54,7 @@ export const readTimelineFiles = async (
     }
     formats.add(format);
     lists.push(entries);
+    records = records.concat(result.records);
   }
   onProgress({
     fileCount: files.length,
@@ -62,5 +64,5 @@ export const readTimelineFiles = async (
     phase: "parse",
     totalBytes,
   });
-  return { entries: mergeEntries(...lists), formats: [...formats] };
+  return { entries: mergeEntries(...lists), formats: [...formats], records };
 };
