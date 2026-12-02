@@ -39,13 +39,13 @@ export const FileLoader = ({ onLoad }: Props) => {
       totalBytes: files.reduce((sum, file) => sum + file.size, 0),
     });
     try {
-      const { entries, records } = await loadTimelineFiles(files, setProgress);
-      if (entries.length === 0) {
+      const dataset = await loadTimelineFiles(files, setProgress);
+      if (dataset.entries.length === 0) {
         setError("滞在・移動の記録が見つかりませんでした。");
         setProgress(undefined);
         return;
       }
-      onLoad({ entries, records }, "file");
+      onLoad(dataset, "file");
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : String(error_));
       setProgress(undefined);
@@ -145,8 +145,7 @@ export const FileLoader = ({ onLoad }: Props) => {
             onPress={() => {
               const extractor = createTimelineExtractor();
               extractor.write(JSON.stringify(createSampleTimeline()));
-              const { entries, records } = extractor.end();
-              onLoad({ entries, records }, "sample");
+              onLoad(extractor.end(), "sample");
             }}
           >
             <FlaskIcon aria-hidden weight="bold" />

@@ -40,6 +40,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
   const speedParam = params.get("speed") ?? "1";
   const speed = SPEEDS.includes(speedParam) ? Number(speedParam) : 1;
   const follow = params.get("follow") !== "off";
+  const playbackMs = BASE_DURATION_MS / speed;
   const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [videoProgress, setVideoProgress] = useState<VideoProgress>();
@@ -52,7 +53,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
     try {
       const blob = await recordReplayVideo({
         onProgress: setVideoProgress,
-        playbackMs: BASE_DURATION_MS / speed,
+        playbackMs,
         route,
       });
       const start = route.segments[0]?.times[0] ?? Date.now();
@@ -93,7 +94,6 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
 
   const clock = progress * route.totalClock;
   const position = positionAt(route, clock);
-  const playbackMs = BASE_DURATION_MS / speed;
 
   if (route.segments.length === 0) {
     return (

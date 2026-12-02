@@ -4,15 +4,10 @@ import { ClockIcon, MapPinIcon, PathIcon, TimerIcon } from "@phosphor-icons/reac
 import { ValueWithUnit } from "#/components/value-with-unit";
 import { distanceParts, durationParts } from "#/lib/date";
 
-import type { ValueUnit } from "#/lib/date";
 import type { PeriodStats } from "#/lib/timeline/stats";
 
-import type { Icon } from "@phosphor-icons/react";
-
-type Tile = { label: string; icon: Icon; parts: ValueUnit[] };
-
 export const StatTiles = ({ total }: { total: PeriodStats }) => {
-  const tiles: Tile[] = [
+  const tiles = [
     { icon: PathIcon, label: "移動距離", parts: distanceParts(total.distanceMeters) },
     { icon: TimerIcon, label: "移動時間", parts: durationParts(total.moveMs) },
     {

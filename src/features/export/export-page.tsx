@@ -38,12 +38,6 @@ export const ExportPage = ({ records, range }: Props) => {
     [records, deferredExcluded, pretty],
   );
 
-  const toggle = (path: string, isIncluded: boolean) => {
-    setCopied(false);
-    const next = isIncluded ? excludedKeys.filter((key) => key !== path) : [...excludedKeys, path];
-    setSearchParams({ exclude: next.length > 0 ? next : [""] });
-  };
-
   return (
     <Card>
       <Card.Header className="flex flex-row flex-wrap items-baseline justify-between gap-3">
@@ -81,7 +75,11 @@ export const ExportPage = ({ records, range }: Props) => {
                   isSelected={!excludedKeys.includes(path)}
                   isDisabled={isParentExcluded}
                   onChange={(isSelected) => {
-                    toggle(path, isSelected);
+                    setCopied(false);
+                    const next = isSelected
+                      ? excludedKeys.filter((key) => key !== path)
+                      : [...excludedKeys, path];
+                    setSearchParams({ exclude: next.length > 0 ? next : [""] });
                   }}
                 >
                   <Checkbox.Content>
