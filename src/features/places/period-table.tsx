@@ -3,7 +3,7 @@ import { Button } from "@heroui/react";
 import { ActivityIcon } from "#/components/activity-icon";
 import { formatDistance, formatDuration, shortPeriodLabel } from "#/lib/date";
 import { activityLabel } from "#/lib/timeline/labels";
-import { mainActivity } from "#/lib/timeline/stats";
+import { rankActivities } from "#/lib/timeline/stats";
 
 import type { Granularity } from "#/lib/date";
 import type { PeriodStats } from "#/lib/timeline/stats";
@@ -38,7 +38,7 @@ export const PeriodTable = ({ periods, granularity, onSelect }: Props) => (
       </thead>
       <tbody>
         {periods.map((period) => {
-          const main = mainActivity(period.byActivity);
+          const main = rankActivities(period.byActivity)[0]?.[0];
           return (
             <tr key={period.key} className="border-b border-default">
               <th scope="row" className="py-1 pr-4 text-left">

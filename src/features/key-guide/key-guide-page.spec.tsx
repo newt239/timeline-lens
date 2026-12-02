@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { expect, test } from "vite-plus/test";
 
-import { KeyGuidePage } from "#/components/key-guide-page";
+import { KeyGuidePage } from "#/features/key-guide/key-guide-page";
 
 test("形式ごとにキーの解説表を出し、フッターにリンクを置く", () => {
   render(<KeyGuidePage />);

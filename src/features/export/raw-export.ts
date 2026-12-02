@@ -1,20 +1,6 @@
-import { endOfDateKey, startOfDateKey } from "#/lib/date";
+import { isRecord } from "#/lib/timeline/parse";
 
-import type { DateRange } from "#/lib/timeline/stats";
 import type { RawRecord, RecordGroup } from "#/lib/timeline/types";
-
-export const DEFAULT_EXCLUDED_KEYS = ["rawSignals.wifiScan"];
-
-type JsonObject = Record<string, unknown>;
-
-const isObject = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-export const filterRecords = (records: RawRecord[], range: DateRange) => {
-  const from = startOfDateKey(range.from);
-  const to = endOfDateKey(range.to);
-  return records.filter((record) => record.start < to && record.end >= from);
-};
 
 export const collectKeyPaths = (records: RawRecord[]) => {
   const paths = new Set<string>();
@@ -25,7 +11,7 @@ export const collectKeyPaths = (records: RawRecord[]) => {
       }
       return;
     }
-    if (isObject(value)) {
+    if (isRecord(value)) {
       for (const [key, child] of Object.entries(value)) {
         const path = `${prefix}.${key}`;
         paths.add(path);
@@ -44,10 +30,10 @@ const omitKeys = (value: unknown, prefix: string, excluded: ReadonlySet<string>)
   if (Array.isArray(value)) {
     return value.map((item) => omitKeys(item, prefix, excluded));
   }
-  if (!isObject(value)) {
+  if (!isRecord(value)) {
     return value;
   }
-  const result: JsonObject = {};
+  const result: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
     const path = `${prefix}.${key}`;
     if (!excluded.has(path)) {
@@ -73,6 +59,3 @@ export const buildRawExport = (records: RawRecord[], excluded: ReadonlySet<strin
   }
   return Object.fromEntries(groups);
 };
-
-export const renderRawExport = (value: unknown, pretty: boolean) =>
-  JSON.stringify(value, null, pretty ? 2 : undefined);

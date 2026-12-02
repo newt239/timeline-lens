@@ -1,38 +1,20 @@
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { Alert, Button, Card, Disclosure, Label, ProgressBar } from "@heroui/react";
 import { FlaskIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 
-import { loadTimelineFiles } from "#/lib/timeline/load-files";
+import { loadTimelineFiles } from "#/features/loader/load-files";
+import { createTimelineExtractor } from "#/lib/timeline/parse";
 import { createSampleTimeline } from "#/lib/timeline/sample";
-import { createTimelineExtractor } from "#/lib/timeline/stream-extract";
 
-import type { LoadProgress } from "#/lib/timeline/load-messages";
+import type { LoadProgress } from "#/features/loader/read-files";
 import type { StoredDataset } from "#/lib/timeline/storage";
 
-export type LoadSource = "file" | "sample";
-
 type Props = {
-  onLoad: (dataset: StoredDataset, source: LoadSource) => void;
-};
-
-const NO_FILE_MESSAGE =
-  "ファイルを受け取れませんでした。クラウド上のファイルは、いったん端末に保存してから選び直してください。";
-
-const loadSample = (): StoredDataset => {
-  const extractor = createTimelineExtractor();
-  extractor.write(JSON.stringify(createSampleTimeline()));
-  const { entries, records } = extractor.end();
-  return { entries, records };
-};
-
-const progressLabel = (progress: LoadProgress) => {
-  const suffix = progress.fileCount > 1 ? ` (${progress.fileIndex + 1}/${progress.fileCount})` : "";
-  return progress.phase === "read" ? `読み込み中${suffix}` : `集計中${suffix}`;
+  onLoad: (dataset: StoredDataset, source: "file" | "sample") => void;
 };
 
 export const FileLoader = ({ onLoad }: Props) => {
-  const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
   const [progress, setProgress] = useState<LoadProgress>();
@@ -43,14 +25,15 @@ export const FileLoader = ({ onLoad }: Props) => {
       return;
     }
     if (files.length === 0) {
-      setError(NO_FILE_MESSAGE);
+      setError(
+        "ファイルを受け取れませんでした。クラウド上のファイルは、いったん端末に保存してから選び直してください。",
+      );
       return;
     }
     setError(undefined);
     setProgress({
       fileCount: files.length,
       fileIndex: 0,
-      fileName: files[0]?.name ?? "",
       loadedBytes: 0,
       phase: "read",
       totalBytes: files.reduce((sum, file) => sum + file.size, 0),
@@ -69,10 +52,9 @@ export const FileLoader = ({ onLoad }: Props) => {
     }
   };
 
-  const percent =
-    progress && progress.totalBytes > 0
-      ? Math.round((progress.loadedBytes / progress.totalBytes) * 100)
-      : 0;
+  const progressLabel =
+    progress &&
+    `${progress.phase === "read" ? "読み込み中" : "集計中"}${progress.fileCount > 1 ? ` (${progress.fileIndex + 1}/${progress.fileCount})` : ""}`;
 
   return (
     <section className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 py-12 sm:py-20">
@@ -96,12 +78,16 @@ export const FileLoader = ({ onLoad }: Props) => {
         <Card.Content className="flex min-h-[40dvh] flex-col items-center justify-center gap-6 py-16 sm:py-24">
           {progress ? (
             <ProgressBar
-              aria-label={progressLabel(progress)}
+              aria-label={progressLabel}
               className="w-full"
               isIndeterminate={progress.phase === "parse"}
-              value={percent}
+              value={
+                progress.totalBytes > 0
+                  ? Math.round((progress.loadedBytes / progress.totalBytes) * 100)
+                  : 0
+              }
             >
-              <Label className="font-bold">{progressLabel(progress)}</Label>
+              <Label className="font-bold">{progressLabel}</Label>
               {progress.phase === "read" && <ProgressBar.Output />}
               <ProgressBar.Track>
                 <ProgressBar.Fill />
@@ -122,7 +108,6 @@ export const FileLoader = ({ onLoad }: Props) => {
           )}
           <input
             ref={inputRef}
-            id={inputId}
             aria-label="タイムラインの JSON ファイル"
             className="hidden"
             type="file"
@@ -158,7 +143,10 @@ export const FileLoader = ({ onLoad }: Props) => {
             variant="ghost"
             isDisabled={progress !== undefined}
             onPress={() => {
-              onLoad(loadSample(), "sample");
+              const extractor = createTimelineExtractor();
+              extractor.write(JSON.stringify(createSampleTimeline()));
+              const { entries, records } = extractor.end();
+              onLoad({ entries, records }, "sample");
             }}
           >
             <FlaskIcon aria-hidden weight="bold" />

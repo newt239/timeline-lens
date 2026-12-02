@@ -1,11 +1,6 @@
 import { expect, test } from "vite-plus/test";
 
-import {
-  buildRawExport,
-  collectKeyPaths,
-  filterRecords,
-  renderRawExport,
-} from "#/lib/timeline/raw-export";
+import { buildRawExport, collectKeyPaths } from "#/features/export/raw-export";
 
 import type { RawRecord } from "#/lib/timeline/types";
 
@@ -39,22 +34,10 @@ const signal: RawRecord = {
   start: at("2026-11-02T09:10:00+09:00"),
 };
 
-const outside: RawRecord = {
-  ...segment,
-  end: at("2026-11-05T10:00:00+09:00"),
-  start: at("2026-11-05T09:00:00+09:00"),
-};
-
-test("期間に重なるレコードだけを残す", () => {
-  expect(
-    filterRecords([segment, signal, outside], { from: "2026-11-02", to: "2026-11-02" }),
-  ).toEqual([segment, signal]);
-});
-
 test("元の構造のまま出力し、値は丸めない", () => {
   const value = buildRawExport([segment, signal], new Set());
   expect(value).toEqual({ rawSignals: [signal.data], semanticSegments: [segment.data] });
-  expect(renderRawExport(value, false)).toContain("35.6812345°, 139.7671234°");
+  expect(JSON.stringify(value)).toContain("35.6812345°, 139.7671234°");
 });
 
 test("キーの一覧を作り、指定したキーを除外する", () => {

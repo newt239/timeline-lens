@@ -19,58 +19,33 @@ import {
 } from "@phosphor-icons/react";
 
 import { ActivityIcon } from "#/components/activity-icon";
-import { RouteReplayMap } from "#/components/route-replay-map";
+import { recordReplayVideo, VIDEO_MIME_TYPE } from "#/features/replay/replay-video";
+import { RouteReplayMap } from "#/features/replay/route-replay-map";
 import { formatDate, formatDistance, formatTime, toDateKey } from "#/lib/date";
+import { downloadBlob } from "#/lib/download";
+import { setSearchParams, useSearchParams } from "#/lib/router";
 import { activityLabel } from "#/lib/timeline/labels";
-import { pickVideoMimeType, recordReplayVideo, videoExtension } from "#/lib/timeline/replay-video";
 import { buildRoute, positionAt } from "#/lib/timeline/route";
 
-import type { VideoProgress } from "#/lib/timeline/replay-video";
+import type { VideoProgress } from "#/features/replay/replay-video";
 import type { TimelineEntry } from "#/lib/timeline/types";
-
-type Props = {
-  entries: TimelineEntry[];
-};
 
 const BASE_DURATION_MS = 30_000;
 
-const SPEEDS = [0.5, 1, 2, 4] as const;
+const SPEEDS = ["0.5", "1", "2", "4"];
 
-type Speed = (typeof SPEEDS)[number];
-
-const SLIDER_STEPS = 1000;
-
-const saveBlob = (blob: Blob, filename: string) => {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, 1000);
-};
-
-const videoLabel = ({ phase }: VideoProgress) =>
-  phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中";
-
-const isSpeed = (value: unknown): value is Speed => SPEEDS.some((speed) => speed === value);
-
-export const RouteReplay = ({ entries }: Props) => {
+export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
   const route = useMemo(() => buildRoute(entries), [entries]);
+  const params = useSearchParams();
+  const speedParam = params.get("speed") ?? "1";
+  const speed = SPEEDS.includes(speedParam) ? Number(speedParam) : 1;
+  const follow = params.get("follow") !== "off";
   const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [speed, setSpeed] = useState<Speed>(1);
-  const [follow, setFollow] = useState(true);
   const [videoProgress, setVideoProgress] = useState<VideoProgress>();
   const [videoError, setVideoError] = useState<string>();
-  const canRecord = useMemo(() => pickVideoMimeType() !== undefined, []);
 
   const exportVideo = async () => {
-    const mimeType = pickVideoMimeType();
-    if (!mimeType) {
-      return;
-    }
     setIsPlaying(false);
     setVideoError(undefined);
     setVideoProgress({ phase: "tiles", ratio: 0 });
@@ -81,7 +56,10 @@ export const RouteReplay = ({ entries }: Props) => {
         route,
       });
       const start = route.segments[0]?.times[0] ?? Date.now();
-      saveBlob(blob, `timeline-replay-${toDateKey(start)}.${videoExtension(mimeType)}`);
+      downloadBlob(
+        blob,
+        `timeline-replay-${toDateKey(start)}.${blob.type === "video/mp4" ? "mp4" : "webm"}`,
+      );
     } catch (error) {
       setVideoError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -129,7 +107,13 @@ export const RouteReplay = ({ entries }: Props) => {
 
   return (
     <Card className="overflow-hidden p-0">
-      <RouteReplayMap route={route} clock={clock} playbackMs={playbackMs} follow={follow} />
+      <RouteReplayMap
+        route={route}
+        position={position}
+        clock={clock}
+        playbackMs={playbackMs}
+        follow={follow}
+      />
       <Card.Content className="flex flex-col gap-4 p-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {position && (
@@ -150,10 +134,10 @@ export const RouteReplay = ({ entries }: Props) => {
         <Slider
           aria-label="再生位置"
           minValue={0}
-          maxValue={SLIDER_STEPS}
-          value={Math.round(progress * SLIDER_STEPS)}
+          maxValue={1000}
+          value={Math.round(progress * 1000)}
           onChange={(value) => {
-            setProgress((Array.isArray(value) ? (value[0] ?? 0) : value) / SLIDER_STEPS);
+            setProgress((Array.isArray(value) ? (value[0] ?? 0) : value) / 1000);
           }}
         >
           <Slider.Track>
@@ -195,19 +179,21 @@ export const RouteReplay = ({ entries }: Props) => {
             disallowEmptySelection
             selectedKeys={new Set([String(speed)])}
             onSelectionChange={(keys) => {
-              const value = Number([...keys][0]);
-              if (isSpeed(value)) {
-                setSpeed(value);
-              }
+              setSearchParams({ speed: String([...keys][0] ?? "1") });
             }}
           >
             {SPEEDS.map((item, index) => (
-              <ToggleButton key={item} id={String(item)} className="tabular-nums">
+              <ToggleButton key={item} id={item} className="tabular-nums">
                 {index > 0 && <ToggleButtonGroup.Separator />}×{item}
               </ToggleButton>
             ))}
           </ToggleButtonGroup>
-          <Switch isSelected={follow} onChange={setFollow}>
+          <Switch
+            isSelected={follow}
+            onChange={(isSelected) => {
+              setSearchParams({ follow: isSelected ? undefined : "off" });
+            }}
+          >
             <Switch.Content>
               <Switch.Control>
                 <Switch.Thumb />
@@ -218,7 +204,7 @@ export const RouteReplay = ({ entries }: Props) => {
           <Button
             variant="secondary"
             className="sm:ml-auto"
-            isDisabled={!canRecord || videoProgress !== undefined}
+            isDisabled={!VIDEO_MIME_TYPE || videoProgress !== undefined}
             onPress={() => {
               void exportVideo();
             }}
@@ -229,10 +215,12 @@ export const RouteReplay = ({ entries }: Props) => {
         </div>
         {videoProgress && (
           <ProgressBar
-            aria-label={videoLabel(videoProgress)}
+            aria-label={videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
             value={Math.round(videoProgress.ratio * 100)}
           >
-            <Label className="font-bold">{videoLabel(videoProgress)}</Label>
+            <Label className="font-bold">
+              {videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
+            </Label>
             <ProgressBar.Output />
             <ProgressBar.Track>
               <ProgressBar.Fill />

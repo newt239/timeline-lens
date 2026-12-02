@@ -3,16 +3,13 @@ import { axisLabel, formatDistance, formatDuration, periodLabel } from "#/lib/da
 import type { Granularity } from "#/lib/date";
 import type { PeriodStats } from "#/lib/timeline/stats";
 
-export type ChartMetric = "distance" | "stay";
-
 type Props = {
   periods: PeriodStats[];
   granularity: Granularity;
-  metric: ChartMetric;
+  metric: "distance" | "stay";
 };
 
 const HEIGHT = 160;
-const LABEL_SPACE = 20;
 
 export const PeriodChart = ({ periods, granularity, metric }: Props) => {
   const values = periods.map((period) =>
@@ -32,7 +29,7 @@ export const PeriodChart = ({ periods, granularity, metric }: Props) => {
     <div className="overflow-x-auto">
       <svg
         width={width}
-        height={HEIGHT + LABEL_SPACE}
+        height={HEIGHT + 20}
         role="img"
         aria-label={metric === "distance" ? "期間ごとの移動距離" : "期間ごとの滞在時間"}
       >

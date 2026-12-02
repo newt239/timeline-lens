@@ -3,16 +3,12 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { Button, Card, Checkbox, Switch, TextArea } from "@heroui/react";
 import { CheckIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 
+import { buildRawExport, collectKeyPaths } from "#/features/export/raw-export";
 import { formatRange } from "#/lib/date";
-import {
-  buildRawExport,
-  collectKeyPaths,
-  DEFAULT_EXCLUDED_KEYS,
-  filterRecords,
-  renderRawExport,
-} from "#/lib/timeline/raw-export";
+import { downloadBlob } from "#/lib/download";
+import { setSearchParams, useSearchParams } from "#/lib/router";
 
-import type { DateRange } from "#/lib/timeline/stats";
+import type { DateRange } from "#/lib/date";
 import type { RawRecord } from "#/lib/timeline/types";
 
 type Props = {
@@ -22,63 +18,43 @@ type Props = {
 
 const PREVIEW_LIMIT = 20_000;
 
-const download = (text: string, filename: string) => {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-};
-
-const ancestors = (path: string) => {
-  const parts = path.split(".");
-  return parts.slice(1).map((_, index) => parts.slice(0, index + 1).join("."));
-};
-
-const keyLabel = (path: string) => {
-  const name = path.split(".").at(-1) ?? path;
-  return name === "root" ? "(配列)" : name;
-};
-
-export const RawExportPanel = ({ records, range }: Props) => {
-  const [excluded, setExcluded] = useState<ReadonlySet<string>>(
-    () => new Set(DEFAULT_EXCLUDED_KEYS),
-  );
-  const [pretty, setPretty] = useState(false);
+export const ExportPage = ({ records, range }: Props) => {
+  const params = useSearchParams();
+  const excludedKeys = params.has("exclude")
+    ? params.getAll("exclude").filter(Boolean)
+    : ["rawSignals.wifiScan"];
+  const excluded = new Set(excludedKeys);
+  const pretty = params.get("pretty") === "on";
   const [copied, setCopied] = useState(false);
 
-  const inRange = useMemo(() => filterRecords(records, range), [records, range]);
-  const keyPaths = useMemo(() => collectKeyPaths(inRange), [inRange]);
-  const deferredExcluded = useDeferredValue(excluded);
+  const keyPaths = useMemo(() => collectKeyPaths(records), [records]);
+  const deferredExcluded = useDeferredValue(excludedKeys.join("\n"));
   const text = useMemo(
-    () => renderRawExport(buildRawExport(inRange, deferredExcluded), pretty),
-    [inRange, deferredExcluded, pretty],
+    () =>
+      JSON.stringify(
+        buildRawExport(records, new Set(deferredExcluded.split("\n"))),
+        null,
+        pretty ? 2 : undefined,
+      ),
+    [records, deferredExcluded, pretty],
   );
 
   const toggle = (path: string, isIncluded: boolean) => {
     setCopied(false);
-    setExcluded((current) => {
-      const next = new Set(current);
-      if (isIncluded) {
-        next.delete(path);
-      } else {
-        next.add(path);
-      }
-      return next;
-    });
+    const next = isIncluded ? excludedKeys.filter((key) => key !== path) : [...excludedKeys, path];
+    setSearchParams({ exclude: next.length > 0 ? next : [""] });
   };
 
   return (
     <Card>
       <Card.Header className="flex flex-row flex-wrap items-baseline justify-between gap-3">
         <Card.Title className="text-2xl font-bold">AI に渡す</Card.Title>
-        <span className="font-bold">{formatRange(range.from, range.to)}</span>
+        <span className="font-bold">{formatRange(range)}</span>
       </Card.Header>
       <Card.Content className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3 tabular-nums">
           <p>
-            <span className="text-3xl font-bold">{inRange.length.toLocaleString("ja-JP")}</span>
+            <span className="text-3xl font-bold">{records.length.toLocaleString("ja-JP")}</span>
             <span className="ml-1 text-sm font-bold">件</span>
           </p>
           <p>
@@ -97,7 +73,7 @@ export const RawExportPanel = ({ records, range }: Props) => {
           <div className="max-h-80 overflow-y-auto rounded-2xl border border-default p-3">
             {keyPaths.map((path) => {
               const depth = path.split(".").length - 1;
-              const isParentExcluded = ancestors(path).some((parent) => excluded.has(parent));
+              const isParentExcluded = excludedKeys.some((key) => path.startsWith(`${key}.`));
               return (
                 <Checkbox
                   key={path}
@@ -114,7 +90,7 @@ export const RawExportPanel = ({ records, range }: Props) => {
                       <Checkbox.Indicator />
                     </Checkbox.Control>
                     <span className={`font-mono text-sm ${depth === 0 ? "font-bold" : ""}`}>
-                      {keyLabel(path)}
+                      {path === "root" ? "(配列)" : path.split(".").at(-1)}
                     </span>
                   </Checkbox.Content>
                 </Checkbox>
@@ -128,7 +104,7 @@ export const RawExportPanel = ({ records, range }: Props) => {
             isSelected={pretty}
             onChange={(isSelected) => {
               setCopied(false);
-              setPretty(isSelected);
+              setSearchParams({ pretty: isSelected ? "on" : undefined });
             }}
           >
             <Switch.Content>
@@ -142,7 +118,10 @@ export const RawExportPanel = ({ records, range }: Props) => {
             <Button
               variant="secondary"
               onPress={() => {
-                download(text, `timeline_${range.from}_${range.to}.json`);
+                downloadBlob(
+                  new Blob([text], { type: "application/json" }),
+                  `timeline_${range.from}_${range.to}.json`,
+                );
               }}
             >
               <DownloadSimpleIcon aria-hidden weight="bold" />

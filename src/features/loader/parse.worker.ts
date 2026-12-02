@@ -1,6 +1,6 @@
-import { readTimelineFiles, toErrorMessage } from "#/lib/timeline/read-files";
+import { readTimelineFiles, toErrorMessage } from "#/features/loader/read-files";
 
-import type { WorkerResponse } from "#/lib/timeline/load-messages";
+import type { WorkerResponse } from "#/features/loader/load-files";
 
 const post = (message: WorkerResponse) => {
   self.postMessage(message);

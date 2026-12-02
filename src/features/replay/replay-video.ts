@@ -1,11 +1,9 @@
 import { formatDate, formatDistance, formatTime } from "#/lib/date";
-import { stepCamera, targetCamera } from "#/lib/timeline/camera";
 import { activityColor, activityLabel } from "#/lib/timeline/labels";
-import { positionAt } from "#/lib/timeline/route";
+import { positionAt, stepCamera, targetCamera } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
-import type { Camera } from "#/lib/timeline/camera";
-import type { Route, RoutePosition } from "#/lib/timeline/route";
+import type { Camera, Route, RoutePosition } from "#/lib/timeline/route";
 
 export type VideoProgress = { phase: "tiles" | "record"; ratio: number };
 
@@ -19,26 +17,18 @@ const WIDTH = 1280;
 const HEIGHT = 720;
 const FPS = 30;
 const TILE_SIZE = 256;
-const MAX_TILE_ZOOM = 19;
-const MAX_TILES = 600;
-const TILE_CONCURRENCY = 6;
-const TILE_URL = "https://tile.openstreetmap.org";
+const FONT_FAMILY = "system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
 
-const MIME_TYPES = [
-  "video/mp4;codecs=avc1.42E01E",
-  "video/mp4",
-  "video/webm;codecs=vp9",
-  "video/webm;codecs=vp8",
-  "video/webm",
-];
-
-export const pickVideoMimeType = () =>
+export const VIDEO_MIME_TYPE =
   typeof MediaRecorder === "undefined"
     ? undefined
-    : MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
-
-export const videoExtension = (mimeType: string) =>
-  mimeType.startsWith("video/mp4") ? "mp4" : "webm";
+    : [
+        "video/mp4;codecs=avc1.42E01E",
+        "video/mp4",
+        "video/webm;codecs=vp9",
+        "video/webm;codecs=vp8",
+        "video/webm",
+      ].find((type) => MediaRecorder.isTypeSupported(type));
 
 const project = ({ lat, lng }: LatLng, zoom: number) => {
   const scale = TILE_SIZE * 2 ** zoom;
@@ -96,19 +86,13 @@ const assignTileZooms = (frames: { camera: Camera; position: RoutePosition }[]) 
   for (let bias = 0; ; bias += 1) {
     const planned = frames.map((frame) => ({
       ...frame,
-      tileZoom: Math.max(0, Math.min(MAX_TILE_ZOOM, Math.round(frame.camera.zoom) - bias)),
+      tileZoom: Math.max(0, Math.min(19, Math.round(frame.camera.zoom) - bias)),
     }));
     const keys = new Set(planned.flatMap((frame) => tileKeysFor(frame)));
-    if (keys.size <= MAX_TILES || bias >= 3) {
+    if (keys.size <= 600 || bias >= 3) {
       return { frames: planned, keys: [...keys] };
     }
   }
-};
-
-const tileUrl = (key: string) => {
-  const [zoom = 0, x = 0, y = 0] = key.split("/").map(Number);
-  const limit = 2 ** zoom;
-  return `${TILE_URL}/${zoom}/${((x % limit) + limit) % limit}/${y}.png`;
 };
 
 const loadImage = async (url: string) =>
@@ -133,7 +117,11 @@ const loadTiles = async (keys: string[], onProgress: (ratio: number) => void) =>
       const key = keys[next];
       next += 1;
       if (key) {
-        const image = await loadImage(tileUrl(key));
+        const [zoom = 0, x = 0, y = 0] = key.split("/").map(Number);
+        const limit = 2 ** zoom;
+        const image = await loadImage(
+          `https://tile.openstreetmap.org/${zoom}/${((x % limit) + limit) % limit}/${y}.png`,
+        );
         if (image) {
           tiles.set(key, image);
         }
@@ -142,20 +130,8 @@ const loadTiles = async (keys: string[], onProgress: (ratio: number) => void) =>
       onProgress(done / Math.max(1, keys.length));
     }
   };
-  await Promise.all(Array.from({ length: TILE_CONCURRENCY }, worker));
+  await Promise.all(Array.from({ length: 6 }, worker));
   return tiles;
-};
-
-const roundedRect = (
-  context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-) => {
-  context.beginPath();
-  context.roundRect(x, y, width, height, radius);
 };
 
 const drawFrame = (
@@ -239,18 +215,19 @@ const drawFrame = (
 
   const title = `${formatDate(position.time)} ${formatTime(position.time)}`;
   const detail = `${activityLabel(position.activityType)}  ${formatDistance(position.distance)}`;
-  context.font = "bold 34px system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
+  context.font = `bold 34px ${FONT_FAMILY}`;
   const titleWidth = context.measureText(title).width;
-  context.font = "bold 24px system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
+  context.font = `bold 24px ${FONT_FAMILY}`;
   const detailWidth = context.measureText(detail).width;
-  roundedRect(context, 28, 28, Math.max(titleWidth, detailWidth) + 48, 112, 20);
+  context.beginPath();
+  context.roundRect(28, 28, Math.max(titleWidth, detailWidth) + 48, 112, 20);
   context.fillStyle = "rgba(255, 255, 255, 0.92)";
   context.fill();
   context.fillStyle = "#212529";
   context.textBaseline = "top";
-  context.font = "bold 34px system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
+  context.font = `bold 34px ${FONT_FAMILY}`;
   context.fillText(title, 52, 46);
-  context.font = "bold 24px system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
+  context.font = `bold 24px ${FONT_FAMILY}`;
   context.fillText(detail, 52, 94);
 
   const attribution = "© OpenStreetMap contributors";
@@ -262,13 +239,8 @@ const drawFrame = (
   context.fillText(attribution, WIDTH - attributionWidth - 8, HEIGHT - 19);
 };
 
-const wait = async (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
 export const recordReplayVideo = async ({ route, playbackMs, onProgress }: VideoOptions) => {
-  const mimeType = pickVideoMimeType();
+  const mimeType = VIDEO_MIME_TYPE;
   if (!mimeType) {
     throw new Error("このブラウザは動画の書き出しに対応していません。");
   }
@@ -307,7 +279,9 @@ export const recordReplayVideo = async ({ route, playbackMs, onProgress }: Video
   for (const [index, frame] of frames.entries()) {
     drawFrame(context, route, frame, tiles);
     onProgress({ phase: "record", ratio: (index + 1) / frames.length });
-    await wait(Math.max(0, startedAt + ((index + 1) * 1000) / FPS - performance.now()));
+    await new Promise((resolve) => {
+      setTimeout(resolve, Math.max(0, startedAt + ((index + 1) * 1000) / FPS - performance.now()));
+    });
   }
   recorder.stop();
   await stopped;

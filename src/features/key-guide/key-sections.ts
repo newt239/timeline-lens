@@ -1,6 +1,6 @@
 type KeyRow = { key: string; description: string; example?: string };
 
-export type KeySection = { id: string; title: string; source: string; rows: KeyRow[] };
+type KeySection = { id: string; title: string; source: string; rows: KeyRow[] };
 
 export const KEY_SECTIONS: KeySection[] = [
   {

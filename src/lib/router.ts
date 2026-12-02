@@ -1,25 +1,47 @@
 import { useSyncExternalStore } from "react";
 
-const NAVIGATE_EVENT = "timeline-lens:navigate";
-
 const subscribe = (listener: () => void) => {
   window.addEventListener("popstate", listener);
-  window.addEventListener(NAVIGATE_EVENT, listener);
+  window.addEventListener("timeline-lens:navigate", listener);
   return () => {
     window.removeEventListener("popstate", listener);
-    window.removeEventListener(NAVIGATE_EVENT, listener);
+    window.removeEventListener("timeline-lens:navigate", listener);
   };
 };
 
-const getPathname = () => window.location.pathname;
+export const usePathname = () => useSyncExternalStore(subscribe, () => window.location.pathname);
 
-export const usePathname = () => useSyncExternalStore(subscribe, getPathname);
+export const useSearchParams = () =>
+  new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
 
-export const navigate = (path: string) => {
-  if (window.location.pathname === path) {
+const changeUrl = (url: string, mode: "push" | "replace") => {
+  if (`${window.location.pathname}${window.location.search}` === url) {
     return;
   }
-  window.history.pushState(null, "", path);
-  window.dispatchEvent(new Event(NAVIGATE_EVENT));
+  if (mode === "push") {
+    window.history.pushState(null, "", url);
+  } else {
+    window.history.replaceState(null, "", url);
+  }
+  window.dispatchEvent(new Event("timeline-lens:navigate"));
+};
+
+export const navigate = (path: string) => {
+  changeUrl(`${path}${window.location.search}`, "push");
   window.scrollTo({ behavior: "instant", top: 0 });
+};
+
+export const setSearchParams = (
+  updates: Record<string, string | string[] | undefined>,
+  base = window.location.search,
+) => {
+  const params = new URLSearchParams(base);
+  for (const [key, value] of Object.entries(updates)) {
+    params.delete(key);
+    for (const item of [value ?? []].flat()) {
+      params.append(key, item);
+    }
+  }
+  const search = params.toString();
+  changeUrl(`${window.location.pathname}${search ? `?${search}` : ""}`, "replace");
 };

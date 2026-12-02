@@ -1,21 +1,18 @@
 import { Card } from "@heroui/react";
-import { ArrowLeftIcon, MapTrifoldIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
 
 import { SiteFooter } from "#/components/site-footer";
-import { KEY_SECTIONS } from "#/lib/timeline/key-guide";
+import { SiteHeader } from "#/components/site-header";
+import { KEY_SECTIONS } from "#/features/key-guide/key-sections";
 
 export const KeyGuidePage = () => (
   <div className="min-h-dvh">
-    <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4">
-      <a href="/" className="flex items-center gap-2 text-lg font-bold">
-        <MapTrifoldIcon aria-hidden className="size-6 text-accent" weight="fill" />
-        Timeline Lens
-      </a>
+    <SiteHeader>
       <a href="/" className="flex items-center gap-1.5 text-sm font-bold hover:text-accent">
         <ArrowLeftIcon aria-hidden weight="bold" />
         戻る
       </a>
-    </header>
+    </SiteHeader>
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 pb-16">
       <h1 className="text-3xl font-bold sm:text-4xl">キーの解説</h1>
       {KEY_SECTIONS.map((section) => (

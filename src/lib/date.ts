@@ -1,21 +1,29 @@
+export type DateRange = { from: string; to: string };
+
 export type Granularity = "day" | "week" | "month";
 
+export type ValueUnit = { value: string; unit: string };
+
 const pad = (value: number) => String(value).padStart(2, "0");
+
+const splitDateKey = (key: string) => {
+  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
+  return { day, month, year };
+};
 
 export const toDateKey = (time: number | Date) => {
   const date = new Date(time);
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
-export const startOfDateKey = (key: string) => {
-  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
-  return new Date(year, month - 1, day).getTime();
+const dateOfKey = (key: string, dayOffset = 0) => {
+  const { day, month, year } = splitDateKey(key);
+  return new Date(year, month - 1, day + dayOffset);
 };
 
-export const endOfDateKey = (key: string) => {
-  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
-  return new Date(year, month - 1, day + 1).getTime();
-};
+export const startOfDateKey = (key: string) => dateOfKey(key).getTime();
+
+export const endOfDateKey = (key: string) => dateOfKey(key, 1).getTime();
 
 export const toPeriodKey = (time: number, granularity: Granularity) => {
   const date = new Date(time);
@@ -23,29 +31,47 @@ export const toPeriodKey = (time: number, granularity: Granularity) => {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
   }
   if (granularity === "week") {
-    const offset = (date.getDay() + 6) % 7;
-    return toDateKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - offset));
+    return toDateKey(
+      new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7)),
+    );
   }
   return toDateKey(date);
 };
 
-export const periodRange = (key: string, granularity: Granularity) => {
+export const periodRange = (key: string, granularity: Granularity): DateRange => {
   if (granularity === "month") {
-    const [year = 0, month = 1] = key.split("-").map(Number);
+    const { month, year } = splitDateKey(key);
     return { from: `${key}-01`, to: toDateKey(new Date(year, month, 0)) };
   }
   if (granularity === "week") {
-    return { from: key, to: toDateKey(endOfDateKey(key) + 5 * 86_400_000) };
+    return { from: key, to: toDateKey(dateOfKey(key, 6)) };
   }
   return { from: key, to: key };
 };
 
-const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
-
-const splitDateKey = (key: string) => {
-  const [year = 0, month = 1, day = 1] = key.split("-").map(Number);
-  return { day, month, year };
+export const shortcutRange = (
+  fullRange: DateRange,
+  shortcut: "day" | "month" | "year",
+): DateRange => {
+  const { day, month, year } = splitDateKey(fullRange.to);
+  const start =
+    shortcut === "day"
+      ? fullRange.to
+      : toDateKey(
+          shortcut === "month"
+            ? new Date(year, month - 2, day + 1)
+            : new Date(year - 1, month - 1, day + 1),
+        );
+  return { from: start > fullRange.from ? start : fullRange.from, to: fullRange.to };
 };
+
+const isDateKey = (value: string | null): value is string =>
+  value !== null && toDateKey(startOfDateKey(value)) === value;
+
+export const parseRange = (from: string | null, to: string | null, fullRange: DateRange) =>
+  isDateKey(from) && isDateKey(to) && fullRange.from <= from && from <= to && to <= fullRange.to
+    ? { from, to }
+    : shortcutRange(fullRange, "month");
 
 const formatDateKey = (key: string, withYear = true) => {
   const { day, month, year } = splitDateKey(key);
@@ -54,46 +80,31 @@ const formatDateKey = (key: string, withYear = true) => {
 
 export const formatDate = (time: number) => formatDateKey(toDateKey(time));
 
-export const formatRange = (from: string, to: string) => {
-  const sameYear = from.slice(0, 4) === to.slice(0, 4);
-  return `${formatDateKey(from)} 〜 ${formatDateKey(to, !sameYear)}`;
-};
-
-const formatMonthKey = (key: string) => {
-  const { month, year } = splitDateKey(key);
-  return `${year}年${month}月`;
-};
+export const formatRange = ({ from, to }: DateRange) =>
+  `${formatDateKey(from)} 〜 ${formatDateKey(to, from.slice(0, 4) !== to.slice(0, 4))}`;
 
 export const periodLabel = (key: string, granularity: Granularity) => {
   if (granularity === "month") {
-    return formatMonthKey(key);
+    const { month, year } = splitDateKey(key);
+    return `${year}年${month}月`;
   }
   return granularity === "week" ? `${formatDateKey(key)}の週` : formatDateKey(key);
 };
 
+export const axisLabel = (key: string, granularity: Granularity) =>
+  granularity === "month" ? periodLabel(key, granularity) : formatDateKey(key, false);
+
+export const shortPeriodLabel = (key: string, granularity: Granularity) => {
+  if (granularity === "month") {
+    return periodLabel(key, granularity);
+  }
+  const weekday = "日月火水木金土"[dateOfKey(key).getDay()] ?? "";
+  return `${formatDateKey(key, false)}(${weekday})${granularity === "week" ? "〜" : ""}`;
+};
+
 const timeFormatter = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit" });
 
-export const formatTime = (time: number, precision: "minute" | "hour" = "minute") => {
-  if (precision === "hour") {
-    return `${pad(new Date(time).getHours())}時台`;
-  }
-  return timeFormatter.format(time);
-};
-
-export const formatDuration = (ms: number) => {
-  const totalMinutes = Math.round(ms / 60_000);
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours === 0) {
-    return `${minutes}分`;
-  }
-  return minutes === 0 ? `${hours}時間` : `${hours}時間${minutes}分`;
-};
-
-export const formatDistance = (meters: number) =>
-  meters >= 1000 ? `${(meters / 1000).toFixed(1)}km` : `${Math.round(meters)}m`;
-
-export type ValueUnit = { value: string; unit: string };
+export const formatTime = (time: number) => timeFormatter.format(time);
 
 export const distanceParts = (meters: number): ValueUnit[] =>
   meters >= 1000
@@ -113,36 +124,9 @@ export const durationParts = (ms: number): ValueUnit[] => {
   ];
 };
 
-export const recentRange = (fromKey: string, toKey: string, days: number) => {
-  const start = toDateKey(endOfDateKey(toKey) - days * 86_400_000);
-  return { from: start > fromKey ? start : fromKey, to: toKey };
-};
+const joinParts = (parts: ValueUnit[]) =>
+  parts.map(({ unit, value }) => `${value}${unit}`).join("");
 
-export const axisLabel = (key: string, granularity: Granularity) => {
-  const { day, month, year } = splitDateKey(key);
-  return granularity === "month" ? `${year}年${month}月` : `${month}月${day}日`;
-};
+export const formatDistance = (meters: number) => joinParts(distanceParts(meters));
 
-export const shortPeriodLabel = (key: string, granularity: Granularity) => {
-  if (granularity === "month") {
-    return formatMonthKey(key);
-  }
-  const weekday = WEEKDAYS[new Date(startOfDateKey(key)).getDay()] ?? "";
-  const label = `${formatDateKey(key, false)}(${weekday})`;
-  return granularity === "week" ? `${label}〜` : label;
-};
-
-export type RangeShortcut = "day" | "month" | "year";
-
-export const shortcutRange = (fromKey: string, toKey: string, shortcut: RangeShortcut) => {
-  const { day, month, year } = splitDateKey(toKey);
-  const start =
-    shortcut === "day"
-      ? toKey
-      : toDateKey(
-          shortcut === "month"
-            ? new Date(year, month - 2, day + 1)
-            : new Date(year - 1, month - 1, day + 1),
-        );
-  return { from: start > fromKey ? start : fromKey, to: toKey };
-};
+export const formatDuration = (ms: number) => joinParts(durationParts(ms));

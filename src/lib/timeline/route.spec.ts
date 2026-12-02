@@ -1,7 +1,6 @@
 import { expect, test } from "vite-plus/test";
 
-import { stepCamera, zoomForSpan } from "#/lib/timeline/camera";
-import { buildRoute, positionAt } from "#/lib/timeline/route";
+import { buildRoute, positionAt, stepCamera, zoomForSpan } from "#/lib/timeline/route";
 
 import type { TimelineEntry } from "#/lib/timeline/types";
 
