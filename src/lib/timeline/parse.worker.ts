@@ -1,4 +1,4 @@
-import { mergeEntries, UNSUPPORTED_FORMAT_MESSAGE } from "#/lib/timeline/parse";
+import { EMPTY_FILE_MESSAGE, mergeEntries, UNSUPPORTED_FORMAT_MESSAGE } from "#/lib/timeline/parse";
 import { streamFileText } from "#/lib/timeline/read-file";
 import { createTimelineExtractor } from "#/lib/timeline/stream-extract";
 
@@ -28,6 +28,9 @@ self.addEventListener("message", (event: MessageEvent<{ files: File[] }>) => {
     let doneBytes = 0;
     let lastPostedAt = 0;
     for (const [fileIndex, file] of files.entries()) {
+      if (file.size === 0) {
+        throw new Error(`${file.name}: ${EMPTY_FILE_MESSAGE}`);
+      }
       const base = { fileCount: files.length, fileIndex, fileName: file.name, totalBytes };
       const extractor = createTimelineExtractor();
       await streamFileText(file, (text, loaded) => {
