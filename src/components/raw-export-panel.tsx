@@ -88,7 +88,12 @@ export const RawExportPanel = ({ records, range }: Props) => {
         </div>
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-bold">含めるキー</legend>
+          <legend className="mb-2 flex w-full items-center justify-between gap-3 text-sm font-bold">
+            含めるキー
+            <a href="/keys" className="text-accent underline underline-offset-4">
+              キーの解説
+            </a>
+          </legend>
           <div className="max-h-80 overflow-y-auto rounded-2xl border border-default p-3">
             {keyPaths.map((path) => {
               const depth = path.split(".").length - 1;

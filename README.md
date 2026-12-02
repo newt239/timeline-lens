@@ -5,7 +5,7 @@ Google マップのタイムラインのエクスポートをブラウザの中�
 ## プライバシー
 
 - ファイルは Web Worker でストリームとして読み込み、必要な配列だけを要素ごとに解析します。巨大な `rawSignals` などは保持しないため、スマホでも数百 MB のファイルを扱えます。サーバーや外部 API にデータを送る処理はありません
-- 本番では Content-Security-Policy で `connect-src 'self'` を指定し、他オリジンへの通信をブラウザ側でも禁止しています。ヘッダーはビルド時に `vite.config.ts` から `dist/_headers` として出力し、デプロイプレビューだけ Netlify のツールバー用に `frame-src https://app.netlify.com` を許可しています
+- 本番では Content-Security-Policy で `connect-src 'self'` を指定し、他オリジンへの通信をブラウザ側でも禁止しています。ヘッダーはビルド時に `vite.config.ts` から `dist/_headers` として出力し、デプロイプレビューだけ Netlify のツールバー用に `frame-src https://app.netlify.com` を許可しています。地図タイルの利用規約に合わせて Referrer-Policy は `strict-origin-when-cross-origin` にしています
 - 例外は地図タイルの画像で、表示中の範囲のタイルを OpenStreetMap (`tile.openstreetmap.org`) から取得します
 - 読み込んだデータは保存せず、ページを閉じると消えます
 
@@ -29,6 +29,7 @@ Google マップのタイムラインのエクスポートをブラウザの中�
   - 期間に重なる元データのレコード (`semanticSegments` / `rawSignals` / `timelineObjects` / iOS の配列) を、値を丸めずに元の構造のまま出力
   - 実データに含まれるキーの一覧から、除外するキーをチェックで選ぶ (既定では `rawSignals.wifiScan` を除外)
   - クリップボードへのコピーとダウンロード
+- `/keys` に各形式の JSON のキーの意味をまとめた解説ページ
 
 日付はブラウザのタイムゾーンで区切り、日付をまたぐ滞在・移動は開始日に計上します。
 

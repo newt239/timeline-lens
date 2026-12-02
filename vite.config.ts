@@ -33,7 +33,7 @@ const netlifyHeaders = () => ({
       source: [
         "/*",
         `  Content-Security-Policy: ${contentSecurityPolicy(!isProduction)}`,
-        "  Referrer-Policy: no-referrer",
+        "  Referrer-Policy: strict-origin-when-cross-origin",
         "  X-Content-Type-Options: nosniff",
         "  Permissions-Policy: geolocation=(), camera=(), microphone=()",
         "",

@@ -18,6 +18,7 @@ import { PeriodTable } from "#/components/period-table";
 import { RangeControls } from "#/components/range-controls";
 import { RawExportPanel } from "#/components/raw-export-panel";
 import { SectionNav } from "#/components/section-nav";
+import { SiteFooter } from "#/components/site-footer";
 import { StatTiles } from "#/components/stat-tiles";
 import { TimelineMap } from "#/components/timeline-map";
 import { ActivityBreakdown, TopPlaces } from "#/components/top-places";
@@ -253,6 +254,7 @@ export const App = () => {
           <FileLoader onLoad={handleLoad} />
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 };

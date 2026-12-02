@@ -14,3 +14,9 @@ body {
   font: inherit;
   background: var(--surface-secondary);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
