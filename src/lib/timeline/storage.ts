@@ -1,10 +1,13 @@
-import type { TimelineEntry } from "#/lib/timeline/types";
+import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
 
 const DB_NAME = "timeline-lens";
 const STORE_NAME = "datasets";
-const CURRENT_KEY = "current";
+const CURRENT_KEY = "current-v2";
+const LEGACY_KEYS = ["current"];
 
-type StoredDataset = { entries: TimelineEntry[]; savedAt: number };
+export type StoredDataset = { entries: TimelineEntry[]; records: RawRecord[] };
+
+type StoredRecord = StoredDataset & { savedAt: number };
 
 const isAvailable = () => typeof indexedDB !== "undefined";
 
@@ -45,27 +48,29 @@ const runInStore = async <T>(
   }
 };
 
-export const saveEntries = async (entries: TimelineEntry[]) => {
+export const saveDataset = async ({ entries, records }: StoredDataset) => {
   if (!isAvailable()) {
     return;
   }
-  const dataset: StoredDataset = { entries, savedAt: Date.now() };
-  await runInStore("readwrite", (store) => store.put(dataset, CURRENT_KEY));
+  const stored: StoredRecord = { entries, records, savedAt: Date.now() };
+  await runInStore("readwrite", (store) => store.put(stored, CURRENT_KEY));
 };
 
-export const loadStoredEntries = async () => {
+export const loadStoredDataset = async (): Promise<StoredDataset | undefined> => {
   if (!isAvailable()) {
-    return;
+    return undefined;
   }
-  const dataset = await runInStore<StoredDataset | undefined>("readonly", (store) =>
+  const stored = await runInStore<StoredRecord | undefined>("readonly", (store) =>
     store.get(CURRENT_KEY),
   );
-  return dataset?.entries;
+  return stored ? { entries: stored.entries, records: stored.records } : undefined;
 };
 
-export const clearStoredEntries = async () => {
+export const clearStoredDataset = async () => {
   if (!isAvailable()) {
     return;
   }
-  await runInStore("readwrite", (store) => store.delete(CURRENT_KEY));
+  for (const key of [CURRENT_KEY, ...LEGACY_KEYS]) {
+    await runInStore("readwrite", (store) => store.delete(key));
+  }
 };

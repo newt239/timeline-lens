@@ -4,20 +4,27 @@ import { Alert, Button, Card, Disclosure, Label, ProgressBar } from "@heroui/rea
 import { FlaskIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 
 import { loadTimelineFiles } from "#/lib/timeline/load-files";
-import { parseTimeline } from "#/lib/timeline/parse";
 import { createSampleTimeline } from "#/lib/timeline/sample";
+import { createTimelineExtractor } from "#/lib/timeline/stream-extract";
 
 import type { LoadProgress } from "#/lib/timeline/load-messages";
-import type { TimelineEntry } from "#/lib/timeline/types";
+import type { StoredDataset } from "#/lib/timeline/storage";
 
 export type LoadSource = "file" | "sample";
 
 type Props = {
-  onLoad: (entries: TimelineEntry[], source: LoadSource) => void;
+  onLoad: (dataset: StoredDataset, source: LoadSource) => void;
 };
 
 const NO_FILE_MESSAGE =
   "ファイルを受け取れませんでした。クラウド上のファイルは、いったん端末に保存してから選び直してください。";
+
+const loadSample = (): StoredDataset => {
+  const extractor = createTimelineExtractor();
+  extractor.write(JSON.stringify(createSampleTimeline()));
+  const { entries, records } = extractor.end();
+  return { entries, records };
+};
 
 const progressLabel = (progress: LoadProgress) => {
   const suffix = progress.fileCount > 1 ? ` (${progress.fileIndex + 1}/${progress.fileCount})` : "";
@@ -49,13 +56,13 @@ export const FileLoader = ({ onLoad }: Props) => {
       totalBytes: files.reduce((sum, file) => sum + file.size, 0),
     });
     try {
-      const { entries } = await loadTimelineFiles(files, setProgress);
+      const { entries, records } = await loadTimelineFiles(files, setProgress);
       if (entries.length === 0) {
         setError("滞在・移動の記録が見つかりませんでした。");
         setProgress(undefined);
         return;
       }
-      onLoad(entries, "file");
+      onLoad({ entries, records }, "file");
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : String(error_));
       setProgress(undefined);
@@ -161,7 +168,7 @@ export const FileLoader = ({ onLoad }: Props) => {
           variant="ghost"
           isDisabled={progress !== undefined}
           onPress={() => {
-            onLoad(parseTimeline(createSampleTimeline()).entries, "sample");
+            onLoad(loadSample(), "sample");
           }}
         >
           <FlaskIcon aria-hidden weight="bold" />

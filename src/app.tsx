@@ -12,28 +12,27 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react";
 
-import { ExportPanel } from "#/components/export-panel";
 import { FileLoader } from "#/components/file-loader";
 import { PeriodChart } from "#/components/period-chart";
 import { PeriodTable } from "#/components/period-table";
 import { RangeControls } from "#/components/range-controls";
+import { RawExportPanel } from "#/components/raw-export-panel";
 import { SectionNav } from "#/components/section-nav";
 import { StatTiles } from "#/components/stat-tiles";
 import { TimelineMap } from "#/components/timeline-map";
 import { ActivityBreakdown, TopPlaces } from "#/components/top-places";
 import { periodRange, recentRange, toDateKey } from "#/lib/date";
 import { aggregateByPeriod, filterByRange, rankPlaces, summarize } from "#/lib/timeline/stats";
-import { clearStoredEntries, loadStoredEntries, saveEntries } from "#/lib/timeline/storage";
-import { useHashView } from "#/lib/use-hash-view";
+import { clearStoredDataset, loadStoredDataset, saveDataset } from "#/lib/timeline/storage";
 
 import type { LoadSource } from "#/components/file-loader";
 import type { ChartMetric } from "#/components/period-chart";
 import type { NavItem } from "#/components/section-nav";
 import type { Granularity } from "#/lib/date";
 import type { DateRange } from "#/lib/timeline/stats";
-import type { TimelineEntry } from "#/lib/timeline/types";
+import type { StoredDataset } from "#/lib/timeline/storage";
 
-type Dataset = { entries: TimelineEntry[]; fullRange: DateRange };
+type Dataset = StoredDataset & { fullRange: DateRange };
 
 type LayerKey = "activities" | "paths" | "visits";
 
@@ -41,11 +40,9 @@ const GRANULARITY_LABELS: Record<Granularity, string> = { day: "日", month: "�
 
 const INITIAL_DAYS = 30;
 
-const VIEWS = ["summary", "map", "places", "trend", "export"] as const;
+const SECTION_CLASS = "scroll-mt-4";
 
-type View = (typeof VIEWS)[number];
-
-const NAV_ITEMS: NavItem<View>[] = [
+const NAV_ITEMS: NavItem[] = [
   { icon: SquaresFourIcon, id: "summary", label: "概要" },
   { icon: MapTrifoldIcon, id: "map", label: "地図" },
   { icon: MapPinIcon, id: "places", label: "場所" },
@@ -56,7 +53,6 @@ const NAV_ITEMS: NavItem<View>[] = [
 export const App = () => {
   const [dataset, setDataset] = useState<Dataset>();
   const [isRestoring, setIsRestoring] = useState(true);
-  const view = useHashView(VIEWS, "summary");
   const [storageError, setStorageError] = useState<string>();
   const [range, setRange] = useState<DateRange>({ from: "", to: "" });
   const [granularity, setGranularity] = useState<Granularity>("day");
@@ -73,21 +69,21 @@ export const App = () => {
   const total = useMemo(() => summarize(periods), [periods]);
   const topPlaces = useMemo(() => rankPlaces(filtered).slice(0, 5), [filtered]);
 
-  const showEntries = (entries: TimelineEntry[]) => {
+  const showDataset = ({ entries, records }: StoredDataset) => {
     const fullRange = {
       from: toDateKey(entries[0]?.start ?? Date.now()),
       to: toDateKey(entries.at(-1)?.start ?? Date.now()),
     };
-    setDataset({ entries, fullRange });
+    setDataset({ entries, fullRange, records });
     setRange(recentRange(fullRange.from, fullRange.to, INITIAL_DAYS));
   };
 
   useEffect(() => {
     let isActive = true;
-    loadStoredEntries()
-      .then((entries) => {
-        if (isActive && entries && entries.length > 0) {
-          showEntries(entries);
+    loadStoredDataset()
+      .then((stored) => {
+        if (isActive && stored && stored.entries.length > 0) {
+          showDataset(stored);
         }
       })
       .catch(() => {
@@ -105,11 +101,11 @@ export const App = () => {
     };
   }, []);
 
-  const handleLoad = (entries: TimelineEntry[], source: LoadSource) => {
+  const handleLoad = (loaded: StoredDataset, source: LoadSource) => {
     setStorageError(undefined);
-    showEntries(entries);
+    showDataset(loaded);
     if (source === "file") {
-      saveEntries(entries).catch(() => {
+      saveDataset(loaded).catch(() => {
         setStorageError("端末に保存できませんでした。リロードすると読み込み直しが必要です。");
       });
     }
@@ -118,9 +114,8 @@ export const App = () => {
   const handleClear = () => {
     setDataset(undefined);
     setStorageError(undefined);
-    window.history.replaceState(null, "", window.location.pathname);
     window.scrollTo({ top: 0 });
-    clearStoredEntries().catch(() => {
+    clearStoredDataset().catch(() => {
       setStorageError("保存したデータを消去できませんでした。");
     });
   };
@@ -154,105 +149,105 @@ export const App = () => {
           </div>
         ) : dataset ? (
           <>
-            <RangeControls
-              range={range}
-              fullRange={dataset.fullRange}
-              granularity={granularity}
-              onRangeChange={setRange}
-              onGranularityChange={setGranularity}
-            />
-            {view === "summary" && <StatTiles total={total} />}
+            <section
+              id="summary"
+              aria-label="概要"
+              className={`flex flex-col gap-4 ${SECTION_CLASS}`}
+            >
+              <RangeControls
+                range={range}
+                fullRange={dataset.fullRange}
+                granularity={granularity}
+                onRangeChange={setRange}
+                onGranularityChange={setGranularity}
+              />
+              <StatTiles total={total} />
+            </section>
 
-            {view === "map" && (
-              <Card className="overflow-hidden p-0">
-                <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3 px-4 pt-4">
-                  <Card.Title className="text-lg font-bold">地図</Card.Title>
-                  <ToggleButtonGroup
-                    size="sm"
-                    selectionMode="multiple"
-                    selectedKeys={layers}
-                    onSelectionChange={(keys) => {
-                      setLayers(new Set([...keys].map(String) as LayerKey[]));
-                    }}
-                  >
-                    <ToggleButton id="visits">
-                      <MapPinIcon aria-hidden weight="bold" />
-                      滞在
-                    </ToggleButton>
-                    <ToggleButton id="activities">
-                      <ToggleButtonGroup.Separator />
-                      <PathIcon aria-hidden weight="bold" />
-                      移動
-                    </ToggleButton>
-                    <ToggleButton id="paths">
-                      <ToggleButtonGroup.Separator />
-                      <FootprintsIcon aria-hidden weight="bold" />
-                      軌跡
-                    </ToggleButton>
-                  </ToggleButtonGroup>
-                </Card.Header>
-                <TimelineMap
-                  entries={filtered}
-                  layers={{
-                    activities: layers.has("activities"),
-                    paths: layers.has("paths"),
-                    visits: layers.has("visits"),
+            <Card id="map" className={`overflow-hidden p-0 ${SECTION_CLASS}`}>
+              <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3 px-4 pt-4">
+                <Card.Title className="text-lg font-bold">地図</Card.Title>
+                <ToggleButtonGroup
+                  size="sm"
+                  selectionMode="multiple"
+                  selectedKeys={layers}
+                  onSelectionChange={(keys) => {
+                    setLayers(new Set([...keys].map(String) as LayerKey[]));
+                  }}
+                >
+                  <ToggleButton id="visits">
+                    <MapPinIcon aria-hidden weight="bold" />
+                    滞在
+                  </ToggleButton>
+                  <ToggleButton id="activities">
+                    <ToggleButtonGroup.Separator />
+                    <PathIcon aria-hidden weight="bold" />
+                    移動
+                  </ToggleButton>
+                  <ToggleButton id="paths">
+                    <ToggleButtonGroup.Separator />
+                    <FootprintsIcon aria-hidden weight="bold" />
+                    軌跡
+                  </ToggleButton>
+                </ToggleButtonGroup>
+              </Card.Header>
+              <TimelineMap
+                entries={filtered}
+                layers={{
+                  activities: layers.has("activities"),
+                  paths: layers.has("paths"),
+                  visits: layers.has("visits"),
+                }}
+              />
+            </Card>
+
+            <div id="places" className={`grid gap-4 md:grid-cols-2 ${SECTION_CLASS}`}>
+              <TopPlaces places={topPlaces} />
+              <ActivityBreakdown byActivity={total.byActivity} />
+            </div>
+
+            <Card id="trend" className={SECTION_CLASS}>
+              <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3">
+                <Card.Title className="text-lg font-bold">
+                  {GRANULARITY_LABELS[granularity]}ごとの推移
+                </Card.Title>
+                <Tabs
+                  variant="secondary"
+                  selectedKey={metric}
+                  onSelectionChange={(key) => {
+                    setMetric(key === "stay" ? "stay" : "distance");
+                  }}
+                >
+                  <Tabs.ListContainer>
+                    <Tabs.List aria-label="グラフの指標">
+                      <Tabs.Tab id="distance">
+                        移動距離
+                        <Tabs.Indicator />
+                      </Tabs.Tab>
+                      <Tabs.Tab id="stay">
+                        滞在時間
+                        <Tabs.Indicator />
+                      </Tabs.Tab>
+                    </Tabs.List>
+                  </Tabs.ListContainer>
+                </Tabs>
+              </Card.Header>
+              <Card.Content className="flex flex-col gap-4">
+                <PeriodChart periods={periods} granularity={granularity} metric={metric} />
+                <PeriodTable
+                  periods={periods}
+                  granularity={granularity}
+                  onSelect={(key) => {
+                    setRange(periodRange(key, granularity));
                   }}
                 />
-              </Card>
-            )}
+              </Card.Content>
+            </Card>
 
-            {view === "places" && (
-              <div className="grid gap-4 md:grid-cols-2">
-                <TopPlaces places={topPlaces} />
-                <ActivityBreakdown byActivity={total.byActivity} />
-              </div>
-            )}
-
-            {view === "trend" && (
-              <Card>
-                <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3">
-                  <Card.Title className="text-lg font-bold">
-                    {GRANULARITY_LABELS[granularity]}ごとの推移
-                  </Card.Title>
-                  <Tabs
-                    variant="secondary"
-                    selectedKey={metric}
-                    onSelectionChange={(key) => {
-                      setMetric(key === "stay" ? "stay" : "distance");
-                    }}
-                  >
-                    <Tabs.ListContainer>
-                      <Tabs.List aria-label="グラフの指標">
-                        <Tabs.Tab id="distance">
-                          移動距離
-                          <Tabs.Indicator />
-                        </Tabs.Tab>
-                        <Tabs.Tab id="stay">
-                          滞在時間
-                          <Tabs.Indicator />
-                        </Tabs.Tab>
-                      </Tabs.List>
-                    </Tabs.ListContainer>
-                  </Tabs>
-                </Card.Header>
-                <Card.Content className="flex flex-col gap-4">
-                  <PeriodChart periods={periods} granularity={granularity} metric={metric} />
-                  <PeriodTable
-                    periods={periods}
-                    granularity={granularity}
-                    onSelect={(key) => {
-                      setRange(periodRange(key, granularity));
-                    }}
-                  />
-                </Card.Content>
-              </Card>
-            )}
-
-            {view === "export" && (
-              <ExportPanel entries={dataset.entries} range={range} granularity={granularity} />
-            )}
-            <SectionNav items={NAV_ITEMS} current={view} />
+            <section id="export" aria-label="出力" className={SECTION_CLASS}>
+              <RawExportPanel records={dataset.records} range={range} />
+            </section>
+            <SectionNav items={NAV_ITEMS} />
           </>
         ) : (
           <FileLoader onLoad={handleLoad} />

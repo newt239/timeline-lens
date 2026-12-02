@@ -1,9 +1,9 @@
 import "fake-indexeddb/auto";
 import { expect, test } from "vite-plus/test";
 
-import { clearStoredEntries, loadStoredEntries, saveEntries } from "#/lib/timeline/storage";
+import { clearStoredDataset, loadStoredDataset, saveDataset } from "#/lib/timeline/storage";
 
-import type { TimelineEntry } from "#/lib/timeline/types";
+import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
 
 const entries: TimelineEntry[] = [
   {
@@ -15,12 +15,21 @@ const entries: TimelineEntry[] = [
   },
 ];
 
-test("保存した記録を読み出し、消去すると空になる", async () => {
-  expect(await loadStoredEntries()).toBeUndefined();
+const records: RawRecord[] = [
+  {
+    data: { startTime: "2026-11-02T09:00:00Z" },
+    end: 2000,
+    group: "semanticSegments",
+    start: 1000,
+  },
+];
 
-  await saveEntries(entries);
-  expect(await loadStoredEntries()).toEqual(entries);
+test("保存した記録と元データを読み出し、消去すると空になる", async () => {
+  expect(await loadStoredDataset()).toBeUndefined();
 
-  await clearStoredEntries();
-  expect(await loadStoredEntries()).toBeUndefined();
+  await saveDataset({ entries, records });
+  expect(await loadStoredDataset()).toEqual({ entries, records });
+
+  await clearStoredDataset();
+  expect(await loadStoredDataset()).toBeUndefined();
 });

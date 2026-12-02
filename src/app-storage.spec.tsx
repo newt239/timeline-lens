@@ -3,14 +3,17 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vite-plus/test";
 
 import { App } from "#/app";
-import { parseTimeline } from "#/lib/timeline/parse";
 import { createSampleTimeline } from "#/lib/timeline/sample";
-import { loadStoredEntries, saveEntries } from "#/lib/timeline/storage";
+import { loadStoredDataset, saveDataset } from "#/lib/timeline/storage";
+import { createTimelineExtractor } from "#/lib/timeline/stream-extract";
 
 vi.mock("#/components/timeline-map", () => ({ TimelineMap: () => null }));
 
 test("保存したデータをリロード後に復元し、消去ボタンで消せる", async () => {
-  await saveEntries(parseTimeline(createSampleTimeline()).entries);
+  const extractor = createTimelineExtractor();
+  extractor.write(JSON.stringify(createSampleTimeline()));
+  const { entries, records } = extractor.end();
+  await saveDataset({ entries, records });
 
   render(<App />);
 
@@ -20,6 +23,6 @@ test("保存したデータをリロード後に復元し、消去ボタンで�
 
   expect(await screen.findByRole("button", { name: "サンプルで試す" })).toBeInTheDocument();
   await waitFor(async () => {
-    expect(await loadStoredEntries()).toBeUndefined();
+    expect(await loadStoredDataset()).toBeUndefined();
   });
 });

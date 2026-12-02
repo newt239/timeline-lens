@@ -47,7 +47,7 @@ const splitDateKey = (key: string) => {
   return { day, month, year };
 };
 
-export const formatDateKey = (key: string, withYear = true) => {
+const formatDateKey = (key: string, withYear = true) => {
   const { day, month, year } = splitDateKey(key);
   return withYear ? `${year}年${month}月${day}日` : `${month}月${day}日`;
 };
@@ -92,8 +92,6 @@ export const formatDuration = (ms: number) => {
 
 export const formatDistance = (meters: number) =>
   meters >= 1000 ? `${(meters / 1000).toFixed(1)}km` : `${Math.round(meters)}m`;
-
-export const timeZoneName = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export type ValueUnit = { value: string; unit: string };
 
