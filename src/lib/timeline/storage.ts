@@ -8,7 +8,7 @@ type StoredDataset = { entries: TimelineEntry[]; savedAt: number };
 
 const isAvailable = () => typeof indexedDB !== "undefined";
 
-const openDatabase =  async () =>
+const openDatabase = async () =>
   new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
     request.addEventListener("upgradeneeded", () => {

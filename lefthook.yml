@@ -1,11 +1,13 @@
 pre-commit:
-  parallel: true
+  piped: true
   commands:
     lint:
+      priority: 1
       run: pnpm run lint:fix
       stage_fixed: true
       fail_text: リントエラーがあります
     format:
+      priority: 2
       run: pnpm run format:fix
       stage_fixed: true
       fail_text: フォーマットエラーがあります
