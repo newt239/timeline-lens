@@ -224,6 +224,9 @@ export const parseElement = (format: TimelineFormat, element: unknown) =>
 export const UNSUPPORTED_FORMAT_MESSAGE =
   "対応していない形式です。タイムラインのエクスポート (Timeline.json) か、Takeout の Semantic Location History の JSON を選んでください。";
 
+export const EMPTY_FILE_MESSAGE =
+  "ファイルが空です (0 バイト)。保存やダウンロードが途中で止まった可能性があるので、もう一度エクスポートしてください。";
+
 export const detectFormat = (json: unknown): TimelineFormat | undefined => {
   if (Array.isArray(json)) {
     return "ondevice-ios";
