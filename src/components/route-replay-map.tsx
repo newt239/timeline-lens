@@ -4,27 +4,32 @@ import { circleMarker, latLngBounds, polyline } from "leaflet";
 import { MapContainer, useMap } from "react-leaflet";
 
 import { BaseTileLayer } from "#/components/base-tile-layer";
+import { stepCamera, targetCamera } from "#/lib/timeline/camera";
 import { activityColor } from "#/lib/timeline/labels";
 import { positionAt } from "#/lib/timeline/route";
 
+import type { Camera } from "#/lib/timeline/camera";
 import type { Route } from "#/lib/timeline/route";
 
 import type { CircleMarker, LatLngTuple, Polyline } from "leaflet";
 
 type Props = {
   route: Route;
-  distance: number;
+  clock: number;
+  playbackMs: number;
   follow: boolean;
 };
 
 const toTuple = ({ lat, lng }: { lat: number; lng: number }): LatLngTuple => [lat, lng];
 
-const ReplayLayers = ({ route, distance, follow }: Props) => {
+const ReplayLayers = ({ route, clock, playbackMs, follow }: Props) => {
   const map = useMap();
   const traveledRef = useRef<Polyline[]>([]);
   const casingRef = useRef<Polyline[]>([]);
   const lastSegmentRef = useRef(0);
   const markerRef = useRef<CircleMarker>(undefined);
+  const cameraRef = useRef<Camera>(undefined);
+  const cameraTimeRef = useRef(0);
 
   useEffect(() => {
     const background = route.segments.map((segment) =>
@@ -74,7 +79,7 @@ const ReplayLayers = ({ route, distance, follow }: Props) => {
   }, [map, route]);
 
   useEffect(() => {
-    const position = positionAt(route, distance);
+    const position = positionAt(route, clock);
     const marker = markerRef.current;
     if (!position || !marker) {
       return;
@@ -103,15 +108,25 @@ const ReplayLayers = ({ route, distance, follow }: Props) => {
     if (!map.hasLayer(marker)) {
       marker.addTo(map);
     }
-    if (follow) {
-      map.setView(marker.getLatLng(), map.getZoom(), { animate: false });
+    if (!follow) {
+      cameraRef.current = undefined;
+      return;
     }
-  }, [map, route, distance, follow]);
+    const size = map.getSize();
+    const target = targetCamera(route, clock, playbackMs, Math.min(size.x, size.y));
+    if (target) {
+      const now = performance.now();
+      const camera = stepCamera(cameraRef.current, target, now - cameraTimeRef.current);
+      cameraRef.current = camera;
+      cameraTimeRef.current = now;
+      map.setView(toTuple(camera.center), camera.zoom, { animate: false });
+    }
+  }, [map, route, clock, playbackMs, follow]);
 
   return null;
 };
 
-export const RouteReplayMap = ({ route, distance, follow }: Props) => {
+export const RouteReplayMap = ({ route, clock, playbackMs, follow }: Props) => {
   const center = useMemo<LatLngTuple>(() => {
     const first = route.segments[0]?.points[0];
     return first ? toTuple(first) : [35.681, 139.767];
@@ -119,7 +134,7 @@ export const RouteReplayMap = ({ route, distance, follow }: Props) => {
   return (
     <MapContainer className="h-[62dvh] min-h-[360px] w-full" center={center} zoom={12}>
       <BaseTileLayer />
-      <ReplayLayers route={route} distance={distance} follow={follow} />
+      <ReplayLayers route={route} clock={clock} playbackMs={playbackMs} follow={follow} />
     </MapContainer>
   );
 };

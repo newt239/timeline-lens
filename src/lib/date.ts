@@ -131,3 +131,18 @@ export const shortPeriodLabel = (key: string, granularity: Granularity) => {
   const label = `${formatDateKey(key, false)}(${weekday})`;
   return granularity === "week" ? `${label}〜` : label;
 };
+
+export type RangeShortcut = "day" | "month" | "year";
+
+export const shortcutRange = (fromKey: string, toKey: string, shortcut: RangeShortcut) => {
+  const { day, month, year } = splitDateKey(toKey);
+  const start =
+    shortcut === "day"
+      ? toKey
+      : toDateKey(
+          shortcut === "month"
+            ? new Date(year, month - 2, day + 1)
+            : new Date(year - 1, month - 1, day + 1),
+        );
+  return { from: start > fromKey ? start : fromKey, to: toKey };
+};

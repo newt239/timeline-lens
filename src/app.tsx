@@ -23,25 +23,35 @@ import { SiteFooter } from "#/components/site-footer";
 import { StatTiles } from "#/components/stat-tiles";
 import { TimelineMap } from "#/components/timeline-map";
 import { ActivityBreakdown, TopPlaces } from "#/components/top-places";
-import { periodRange, recentRange, toDateKey } from "#/lib/date";
+import { periodRange, recentRange } from "#/lib/date";
 import { usePathname } from "#/lib/router";
+import { memorySource, storedSource } from "#/lib/timeline/dataset-source";
 import { aggregateByPeriod, filterByRange, rankPlaces, summarize } from "#/lib/timeline/stats";
-import { clearStoredDataset, loadStoredDataset, saveDataset } from "#/lib/timeline/storage";
+import { clearStoredDataset, loadDatasetMeta, saveDataset } from "#/lib/timeline/storage";
 
 import type { LoadSource } from "#/components/file-loader";
 import type { NavItem } from "#/components/page-nav";
 import type { ChartMetric } from "#/components/period-chart";
 import type { Granularity } from "#/lib/date";
+import type { DatasetSource } from "#/lib/timeline/dataset-source";
 import type { DateRange } from "#/lib/timeline/stats";
 import type { StoredDataset } from "#/lib/timeline/storage";
+import type { RawRecord } from "#/lib/timeline/types";
 
-type Dataset = StoredDataset & { fullRange: DateRange };
+type RangeData = StoredDataset & { range: DateRange };
 
 type LayerKey = "activities" | "paths" | "visits";
 
 const GRANULARITY_LABELS: Record<Granularity, string> = { day: "日", month: "月", week: "週" };
 
+const GRANULARITIES: Granularity[] = ["day", "week", "month"];
+
+const isGranularity = (value: unknown): value is Granularity =>
+  GRANULARITIES.some((item) => item === value);
+
 const INITIAL_DAYS = 30;
+
+const EMPTY_RECORDS: RawRecord[] = [];
 
 const NAV_ITEMS: NavItem[] = [
   { icon: SquaresFourIcon, label: "概要", path: "/" },
@@ -56,7 +66,8 @@ const resolvePage = (pathname: string) =>
 export const App = () => {
   const pathname = usePathname();
   const page = resolvePage(pathname);
-  const [dataset, setDataset] = useState<Dataset>();
+  const [dataset, setDataset] = useState<DatasetSource>();
+  const [rangeData, setRangeData] = useState<RangeData>();
   const [isRestoring, setIsRestoring] = useState(true);
   const [storageError, setStorageError] = useState<string>();
   const [range, setRange] = useState<DateRange>({ from: "", to: "" });
@@ -64,29 +75,50 @@ export const App = () => {
   const [metric, setMetric] = useState<ChartMetric>("distance");
   const [layers, setLayers] = useState<Set<LayerKey>>(() => new Set(["visits", "activities"]));
 
+  useEffect(() => {
+    if (!dataset || !range.from || !range.to) {
+      return;
+    }
+    let isActive = true;
+    dataset
+      .query(range)
+      .then((data) => {
+        if (isActive) {
+          setRangeData({ ...data, range });
+        }
+      })
+      .catch(() => {
+        if (isActive) {
+          setStorageError("保存したデータを読み出せませんでした。");
+        }
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [dataset, range]);
+
+  const entries = rangeData?.entries;
+  const records = rangeData?.records ?? EMPTY_RECORDS;
   const filtered = useMemo(
-    () => (dataset && range.from && range.to ? filterByRange(dataset.entries, range) : []),
-    [dataset, range],
+    () => (entries && range.from && range.to ? filterByRange(entries, range) : []),
+    [entries, range],
   );
   const periods = useMemo(() => aggregateByPeriod(filtered, granularity), [filtered, granularity]);
   const total = useMemo(() => summarize(periods), [periods]);
   const topPlaces = useMemo(() => rankPlaces(filtered).slice(0, 5), [filtered]);
 
-  const showDataset = ({ entries, records }: StoredDataset) => {
-    const fullRange = {
-      from: toDateKey(entries[0]?.start ?? Date.now()),
-      to: toDateKey(entries.at(-1)?.start ?? Date.now()),
-    };
-    setDataset({ entries, fullRange, records });
-    setRange(recentRange(fullRange.from, fullRange.to, INITIAL_DAYS));
+  const showDataset = (source: DatasetSource) => {
+    setRangeData(undefined);
+    setDataset(source);
+    setRange(recentRange(source.fullRange.from, source.fullRange.to, INITIAL_DAYS));
   };
 
   useEffect(() => {
     let isActive = true;
-    loadStoredDataset()
-      .then((stored) => {
-        if (isActive && stored && stored.entries.length > 0) {
-          showDataset(stored);
+    loadDatasetMeta()
+      .then((meta) => {
+        if (isActive && meta) {
+          showDataset(storedSource(meta));
         }
       })
       .catch(() => {
@@ -106,7 +138,7 @@ export const App = () => {
 
   const handleLoad = (loaded: StoredDataset, source: LoadSource) => {
     setStorageError(undefined);
-    showDataset(loaded);
+    showDataset(memorySource(loaded));
     if (source === "file") {
       saveDataset(loaded).catch(() => {
         setStorageError("端末に保存できませんでした。リロードすると読み込み直しが必要です。");
@@ -116,6 +148,7 @@ export const App = () => {
 
   const handleClear = () => {
     setDataset(undefined);
+    setRangeData(undefined);
     setStorageError(undefined);
     window.scrollTo({ top: 0 });
     clearStoredDataset().catch(() => {
@@ -153,13 +186,7 @@ export const App = () => {
         ) : dataset && page ? (
           <>
             <h1 className="sr-only">{page.label}</h1>
-            <RangeControls
-              range={range}
-              fullRange={dataset.fullRange}
-              granularity={page.path === "/places" ? granularity : undefined}
-              onRangeChange={setRange}
-              onGranularityChange={page.path === "/places" ? setGranularity : undefined}
-            />
+            <RangeControls range={range} fullRange={dataset.fullRange} onRangeChange={setRange} />
 
             {page.path === "/" && (
               <>
@@ -214,26 +241,47 @@ export const App = () => {
                     <Card.Title className="text-lg font-bold">
                       {GRANULARITY_LABELS[granularity]}ごとの推移
                     </Card.Title>
-                    <Tabs
-                      variant="secondary"
-                      selectedKey={metric}
-                      onSelectionChange={(key) => {
-                        setMetric(key === "stay" ? "stay" : "distance");
-                      }}
-                    >
-                      <Tabs.ListContainer>
-                        <Tabs.List aria-label="グラフの指標">
-                          <Tabs.Tab id="distance">
-                            移動距離
-                            <Tabs.Indicator />
-                          </Tabs.Tab>
-                          <Tabs.Tab id="stay">
-                            滞在時間
-                            <Tabs.Indicator />
-                          </Tabs.Tab>
-                        </Tabs.List>
-                      </Tabs.ListContainer>
-                    </Tabs>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Tabs
+                        selectedKey={granularity}
+                        onSelectionChange={(key) => {
+                          if (isGranularity(key)) {
+                            setGranularity(key);
+                          }
+                        }}
+                      >
+                        <Tabs.ListContainer>
+                          <Tabs.List aria-label="集計単位">
+                            {GRANULARITIES.map((item) => (
+                              <Tabs.Tab key={item} id={item} className="px-4 font-bold">
+                                {GRANULARITY_LABELS[item]}
+                                <Tabs.Indicator />
+                              </Tabs.Tab>
+                            ))}
+                          </Tabs.List>
+                        </Tabs.ListContainer>
+                      </Tabs>
+                      <Tabs
+                        variant="secondary"
+                        selectedKey={metric}
+                        onSelectionChange={(key) => {
+                          setMetric(key === "stay" ? "stay" : "distance");
+                        }}
+                      >
+                        <Tabs.ListContainer>
+                          <Tabs.List aria-label="グラフの指標">
+                            <Tabs.Tab id="distance">
+                              移動距離
+                              <Tabs.Indicator />
+                            </Tabs.Tab>
+                            <Tabs.Tab id="stay">
+                              滞在時間
+                              <Tabs.Indicator />
+                            </Tabs.Tab>
+                          </Tabs.List>
+                        </Tabs.ListContainer>
+                      </Tabs>
+                    </div>
                   </Card.Header>
                   <Card.Content className="flex flex-col gap-4">
                     <PeriodChart periods={periods} granularity={granularity} metric={metric} />
@@ -253,7 +301,7 @@ export const App = () => {
               <RouteReplay key={`${range.from}:${range.to}`} entries={filtered} />
             )}
 
-            {page.path === "/export" && <RawExportPanel records={dataset.records} range={range} />}
+            {page.path === "/export" && <RawExportPanel records={records} range={range} />}
 
             <PageNav items={NAV_ITEMS} activePath={page.path} />
           </>

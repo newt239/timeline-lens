@@ -1,35 +1,74 @@
 import "fake-indexeddb/auto";
 import { expect, test } from "vite-plus/test";
 
-import { clearStoredDataset, loadStoredDataset, saveDataset } from "#/lib/timeline/storage";
+import { startOfDateKey } from "#/lib/date";
+import {
+  clearStoredDataset,
+  loadDatasetMeta,
+  queryDataset,
+  saveDataset,
+} from "#/lib/timeline/storage";
 
 import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
 
+const day = (key: string, hours = 0) => startOfDateKey(key) + hours * 3_600_000;
+
 const entries: TimelineEntry[] = [
   {
-    end: 2000,
+    end: day("2026-11-02", 10),
     kind: "visit",
     location: { lat: 35.68, lng: 139.76 },
     semanticType: "OTHER",
-    start: 1000,
+    start: day("2026-11-02", 9),
   },
-];
-
-const records: RawRecord[] = [
   {
-    data: { startTime: "2026-11-02T09:00:00Z" },
-    end: 2000,
-    group: "semanticSegments",
-    start: 1000,
+    activityType: "WALKING",
+    distanceMeters: 500,
+    end: day("2026-11-03", 9),
+    from: { lat: 35.68, lng: 139.76 },
+    kind: "activity",
+    path: [],
+    start: day("2026-11-03", 8),
+    to: { lat: 35.69, lng: 139.77 },
+  },
+  {
+    end: day("2026-11-05", 9),
+    kind: "path",
+    points: [{ lat: 35.7, lng: 139.8 }],
+    start: day("2026-11-05", 8),
+    times: [day("2026-11-05", 8)],
   },
 ];
 
-test("保存した記録と元データを読み出し、消去すると空になる", async () => {
-  expect(await loadStoredDataset()).toBeUndefined();
+const record = (start: number, end: number): RawRecord => ({
+  data: { start },
+  end,
+  group: "semanticSegments",
+  start,
+});
+
+const records = [
+  record(day("2026-11-01", 20), day("2026-11-03", 1)),
+  record(day("2026-11-04", 9), day("2026-11-04", 10)),
+];
+
+test("種類ごとに保存し、期間で絞り込んで読み出す", async () => {
+  expect(await loadDatasetMeta()).toBeUndefined();
 
   await saveDataset({ entries, records });
-  expect(await loadStoredDataset()).toEqual({ entries, records });
+  const meta = await loadDatasetMeta();
+  expect(meta?.fullRange).toStrictEqual({ from: "2026-11-02", to: "2026-11-05" });
+
+  if (!meta) {
+    throw new Error("meta がありません");
+  }
+  const result = await queryDataset(meta, { from: "2026-11-02", to: "2026-11-03" });
+  expect(result.entries.map((entry) => entry.kind)).toStrictEqual(["visit", "activity"]);
+  expect(result.records).toStrictEqual([records[0]]);
+
+  const all = await queryDataset(meta, meta.fullRange);
+  expect(all.entries).toStrictEqual(entries);
 
   await clearStoredDataset();
-  expect(await loadStoredDataset()).toBeUndefined();
+  expect(await loadDatasetMeta()).toBeUndefined();
 });
