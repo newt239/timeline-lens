@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { Button, Card, Chip, Switch, TextArea } from "@heroui/react";
-import { Check, Copy, DownloadSimple, Sparkle } from "@phosphor-icons/react";
+import { CheckIcon, CopyIcon, DownloadSimpleIcon, SparkleIcon } from "@phosphor-icons/react";
 
 import { OptionSelect } from "#/components/option-select";
 import { defaultExportOptions, renderExport } from "#/lib/timeline/export";
@@ -94,7 +94,7 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
     <Card>
       <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3">
         <Card.Title className="flex items-center gap-2 text-2xl font-bold">
-          <Sparkle aria-hidden className="text-accent" weight="fill" />
+          <SparkleIcon aria-hidden className="text-accent" weight="fill" />
           AI に渡す
         </Card.Title>
         <Chip color="accent" variant="soft">
@@ -184,7 +184,7 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
                 );
               }}
             >
-              <DownloadSimple aria-hidden weight="bold" />
+              <DownloadSimpleIcon aria-hidden weight="bold" />
               保存
             </Button>
             <Button
@@ -194,7 +194,11 @@ export const ExportPanel = ({ entries, range, granularity }: Props) => {
                 });
               }}
             >
-              {copied ? <Check aria-hidden weight="bold" /> : <Copy aria-hidden weight="bold" />}
+              {copied ? (
+                <CheckIcon aria-hidden weight="bold" />
+              ) : (
+                <CopyIcon aria-hidden weight="bold" />
+              )}
               {copied ? "コピーしました" : "コピー"}
             </Button>
           </div>

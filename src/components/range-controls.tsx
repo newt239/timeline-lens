@@ -1,6 +1,6 @@
 import { Button, DateField, DateRangePicker, Label, RangeCalendar, Tabs } from "@heroui/react";
 import { parseDate } from "@internationalized/date";
-import { ArrowCounterClockwise } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
 
 import type { Granularity } from "#/lib/date";
 import type { DateRange } from "#/lib/timeline/stats";
@@ -110,7 +110,7 @@ export const RangeControls = ({
           onRangeChange(fullRange);
         }}
       >
-        <ArrowCounterClockwise aria-hidden weight="bold" />
+        <ArrowCounterClockwiseIcon aria-hidden weight="bold" />
         全期間
       </Button>
     </section>

@@ -1,7 +1,13 @@
 import { useMemo, useState } from "react";
 
 import { Button, Card, Tabs, ToggleButton, ToggleButtonGroup } from "@heroui/react";
-import { FolderOpen, Footprints, MapPin, MapTrifold, Path } from "@phosphor-icons/react";
+import {
+  FolderOpenIcon,
+  FootprintsIcon,
+  MapPinIcon,
+  MapTrifoldIcon,
+  PathIcon,
+} from "@phosphor-icons/react";
 
 import { ExportPanel } from "#/components/export-panel";
 import { FileLoader } from "#/components/file-loader";
@@ -57,7 +63,7 @@ export const App = () => {
     <div className="min-h-dvh">
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4">
         <span className="flex items-center gap-2 text-lg font-bold">
-          <MapTrifold aria-hidden className="size-6 text-accent" weight="fill" />
+          <MapTrifoldIcon aria-hidden className="size-6 text-accent" weight="fill" />
           Timeline Lens
         </span>
         {dataset && (
@@ -68,7 +74,7 @@ export const App = () => {
               setDataset(undefined);
             }}
           >
-            <FolderOpen aria-hidden weight="bold" />
+            <FolderOpenIcon aria-hidden weight="bold" />
             別のファイル
           </Button>
         )}
@@ -98,17 +104,17 @@ export const App = () => {
                   }}
                 >
                   <ToggleButton id="visits">
-                    <MapPin aria-hidden weight="bold" />
+                    <MapPinIcon aria-hidden weight="bold" />
                     滞在
                   </ToggleButton>
                   <ToggleButton id="activities">
                     <ToggleButtonGroup.Separator />
-                    <Path aria-hidden weight="bold" />
+                    <PathIcon aria-hidden weight="bold" />
                     移動
                   </ToggleButton>
                   <ToggleButton id="paths">
                     <ToggleButtonGroup.Separator />
-                    <Footprints aria-hidden weight="bold" />
+                    <FootprintsIcon aria-hidden weight="bold" />
                     軌跡
                   </ToggleButton>
                 </ToggleButtonGroup>

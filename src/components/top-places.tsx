@@ -1,5 +1,5 @@
 import { Card } from "@heroui/react";
-import { Briefcase, House, MapPin } from "@phosphor-icons/react";
+import { BriefcaseIcon, HouseIcon, MapPinIcon } from "@phosphor-icons/react";
 
 import { ActivityIcon } from "#/components/activity-icon";
 import { ValueWithUnit } from "#/components/value-with-unit";
@@ -18,7 +18,11 @@ const placeName = (place: PlaceStats) =>
 
 const PlaceIcon = ({ place }: { place: PlaceStats }) => {
   const Component =
-    place.semanticType === "HOME" ? House : place.semanticType === "WORK" ? Briefcase : MapPin;
+    place.semanticType === "HOME"
+      ? HouseIcon
+      : place.semanticType === "WORK"
+        ? BriefcaseIcon
+        : MapPinIcon;
   return <Component aria-hidden className="size-5 shrink-0 text-accent" weight="bold" />;
 };
 

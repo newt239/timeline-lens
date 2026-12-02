@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 
 import { Alert, Button, Card, Disclosure, Label, ProgressBar } from "@heroui/react";
-import { Flask, LockSimple, UploadSimple } from "@phosphor-icons/react";
+import { FlaskIcon, LockSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 
 import { loadTimelineFiles } from "#/lib/timeline/load-files";
 import { parseTimeline } from "#/lib/timeline/parse";
@@ -67,7 +67,7 @@ export const FileLoader = ({ onLoad }: Props) => {
           必要な分だけ。
         </h1>
         <p className="flex items-center gap-1.5 text-sm font-bold">
-          <LockSimple aria-hidden className="text-success" weight="bold" />
+          <LockSimpleIcon aria-hidden className="text-success" weight="bold" />
           解析はこの端末の中だけ。どこにも送信しません
         </p>
       </div>
@@ -103,7 +103,7 @@ export const FileLoader = ({ onLoad }: Props) => {
             </ProgressBar>
           ) : (
             <>
-              <UploadSimple aria-hidden className="size-12 text-accent" weight="bold" />
+              <UploadSimpleIcon aria-hidden className="size-12 text-accent" weight="bold" />
               <Button
                 size="lg"
                 onPress={() => {
@@ -165,7 +165,7 @@ export const FileLoader = ({ onLoad }: Props) => {
             onLoad(parseTimeline(createSampleTimeline()).entries);
           }}
         >
-          <Flask aria-hidden weight="bold" />
+          <FlaskIcon aria-hidden weight="bold" />
           サンプルで試す
         </Button>
       </div>

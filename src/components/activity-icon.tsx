@@ -1,39 +1,39 @@
 import {
-  Airplane,
-  Bicycle,
-  Boat,
-  Bus,
-  Car,
-  Motorcycle,
-  PersonSimpleRun,
-  PersonSimpleWalk,
-  Question,
-  Snowflake,
-  Subway,
-  Train,
-  Tram,
+  AirplaneIcon,
+  BicycleIcon,
+  BoatIcon,
+  BusIcon,
+  CarIcon,
+  MotorcycleIcon,
+  PersonSimpleRunIcon,
+  PersonSimpleWalkIcon,
+  QuestionIcon,
+  SnowflakeIcon,
+  SubwayIcon,
+  TrainIcon,
+  TramIcon,
 } from "@phosphor-icons/react";
 
 import type { Icon } from "@phosphor-icons/react";
 
 const ICONS: Record<string, Icon> = {
-  CYCLING: Bicycle,
-  FLYING: Airplane,
-  IN_BUS: Bus,
-  IN_FERRY: Boat,
-  IN_PASSENGER_VEHICLE: Car,
-  IN_SUBWAY: Subway,
-  IN_TRAIN: Train,
-  IN_TRAM: Tram,
-  IN_VEHICLE: Car,
-  MOTORCYCLING: Motorcycle,
-  RUNNING: PersonSimpleRun,
-  SAILING: Boat,
-  SKIING: Snowflake,
-  WALKING: PersonSimpleWalk,
+  CYCLING: BicycleIcon,
+  FLYING: AirplaneIcon,
+  IN_BUS: BusIcon,
+  IN_FERRY: BoatIcon,
+  IN_PASSENGER_VEHICLE: CarIcon,
+  IN_SUBWAY: SubwayIcon,
+  IN_TRAIN: TrainIcon,
+  IN_TRAM: TramIcon,
+  IN_VEHICLE: CarIcon,
+  MOTORCYCLING: MotorcycleIcon,
+  RUNNING: PersonSimpleRunIcon,
+  SAILING: BoatIcon,
+  SKIING: SnowflakeIcon,
+  WALKING: PersonSimpleWalkIcon,
 };
 
 export const ActivityIcon = ({ type, className }: { type: string; className?: string }) => {
-  const Component = ICONS[type] ?? Question;
+  const Component = ICONS[type] ?? QuestionIcon;
   return <Component aria-hidden className={className} weight="bold" />;
 };
