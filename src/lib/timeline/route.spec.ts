@@ -1,5 +1,6 @@
 import { expect, test } from "vite-plus/test";
 
+import { stepCamera, zoomForSpan } from "#/lib/timeline/camera";
 import { buildRoute, positionAt } from "#/lib/timeline/route";
 
 import type { TimelineEntry } from "#/lib/timeline/types";
@@ -16,7 +17,7 @@ const activity = (start: number, end: number, lngs: number[], activityType: stri
     to: { lat: 35, lng: lngs.at(-1) ?? 0 },
   }) satisfies TimelineEntry;
 
-test("移動を時刻順につなぎ、距離に沿って位置と時刻を補間する", () => {
+test("移動を時刻順につなぎ、移動中の時間に沿って位置と距離を補間する", () => {
   const route = buildRoute([
     activity(10_000, 20_000, [139.2, 139.3], "IN_TRAIN"),
     activity(0, 1000, [139, 139.05, 139.1], "WALKING"),
@@ -36,12 +37,15 @@ test("移動を時刻順につなぎ、距離に沿って位置と時刻を補�
   const walking = route.segments[0]?.distances.at(-1) ?? 0;
   expect(route.totalDistance).toBeCloseTo(walking * 2, 0);
 
-  const middle = positionAt(route, walking / 2);
+  expect(route.totalClock).toBe(11_000);
+
+  const middle = positionAt(route, 500);
   expect(middle?.activityType).toBe("WALKING");
   expect(middle?.point.lng).toBeCloseTo(139.05, 3);
   expect(middle?.time).toBeCloseTo(500, 0);
+  expect(middle?.distance).toBeCloseTo(walking / 2, 0);
 
-  const train = positionAt(route, walking * 1.5);
+  const train = positionAt(route, 6000);
   expect(train?.activityType).toBe("IN_TRAIN");
   expect(train?.point.lng).toBeCloseTo(139.25, 3);
   expect(train?.time).toBeCloseTo(15_000, 0);
@@ -74,7 +78,7 @@ test("移動の区間は時刻の合う軌跡の点を通る", () => {
   expect(route.segments).toHaveLength(1);
   expect(route.segments[0]?.points).toHaveLength(4);
   expect(route.segments[0]?.times).toStrictEqual([0, 1000, 2000, 3000]);
-  expect(positionAt(route, route.segments[0]?.distances[1] ?? 0)?.time).toBe(1000);
+  expect(positionAt(route, 1000)?.time).toBe(1000);
 });
 
 test("移動がないときは軌跡を使い、どちらもなければ空になる", () => {
@@ -92,4 +96,18 @@ test("移動がないときは軌跡を使い、どちらもなければ空に�
   ]);
   expect(route.segments).toHaveLength(1);
   expect(positionAt(buildRoute([]), 0)).toBeUndefined();
+});
+
+test("前後の移動が大きいほどズームを引き、急に変えずに近づける", () => {
+  const near = zoomForSpan(200, 35, 600);
+  const far = zoomForSpan(20_000, 35, 600);
+  expect(near).toBeGreaterThan(far);
+
+  const stepped = stepCamera(
+    { center: { lat: 35, lng: 139 }, zoom: near },
+    { center: { lat: 35, lng: 139 }, zoom: far },
+    100,
+  );
+  expect(stepped.zoom).toBeLessThan(near);
+  expect(stepped.zoom).toBeGreaterThan(far);
 });

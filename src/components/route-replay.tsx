@@ -1,14 +1,31 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { Button, Card, Slider, Switch, ToggleButton, ToggleButtonGroup } from "@heroui/react";
-import { ArrowCounterClockwiseIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
+import {
+  Alert,
+  Button,
+  Card,
+  Label,
+  ProgressBar,
+  Slider,
+  Switch,
+  ToggleButton,
+  ToggleButtonGroup,
+} from "@heroui/react";
+import {
+  ArrowCounterClockwiseIcon,
+  FilmStripIcon,
+  PauseIcon,
+  PlayIcon,
+} from "@phosphor-icons/react";
 
 import { ActivityIcon } from "#/components/activity-icon";
 import { RouteReplayMap } from "#/components/route-replay-map";
-import { formatDate, formatDistance, formatTime } from "#/lib/date";
+import { formatDate, formatDistance, formatTime, toDateKey } from "#/lib/date";
 import { activityLabel } from "#/lib/timeline/labels";
+import { pickVideoMimeType, recordReplayVideo, videoExtension } from "#/lib/timeline/replay-video";
 import { buildRoute, positionAt } from "#/lib/timeline/route";
 
+import type { VideoProgress } from "#/lib/timeline/replay-video";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
 type Props = {
@@ -23,6 +40,20 @@ type Speed = (typeof SPEEDS)[number];
 
 const SLIDER_STEPS = 1000;
 
+const saveBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+};
+
+const videoLabel = ({ phase }: VideoProgress) =>
+  phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中";
+
 const isSpeed = (value: unknown): value is Speed => SPEEDS.some((speed) => speed === value);
 
 export const RouteReplay = ({ entries }: Props) => {
@@ -31,6 +62,32 @@ export const RouteReplay = ({ entries }: Props) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState<Speed>(1);
   const [follow, setFollow] = useState(true);
+  const [videoProgress, setVideoProgress] = useState<VideoProgress>();
+  const [videoError, setVideoError] = useState<string>();
+  const canRecord = useMemo(() => pickVideoMimeType() !== undefined, []);
+
+  const exportVideo = async () => {
+    const mimeType = pickVideoMimeType();
+    if (!mimeType) {
+      return;
+    }
+    setIsPlaying(false);
+    setVideoError(undefined);
+    setVideoProgress({ phase: "tiles", ratio: 0 });
+    try {
+      const blob = await recordReplayVideo({
+        onProgress: setVideoProgress,
+        playbackMs: BASE_DURATION_MS / speed,
+        route,
+      });
+      const start = route.segments[0]?.times[0] ?? Date.now();
+      saveBlob(blob, `timeline-replay-${toDateKey(start)}.${videoExtension(mimeType)}`);
+    } catch (error) {
+      setVideoError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setVideoProgress(undefined);
+    }
+  };
 
   useEffect(() => {
     if (!isPlaying) {
@@ -56,8 +113,9 @@ export const RouteReplay = ({ entries }: Props) => {
     };
   }, [isPlaying, speed]);
 
-  const distance = progress * route.totalDistance;
-  const position = positionAt(route, distance);
+  const clock = progress * route.totalClock;
+  const position = positionAt(route, clock);
+  const playbackMs = BASE_DURATION_MS / speed;
 
   if (route.segments.length === 0) {
     return (
@@ -71,7 +129,7 @@ export const RouteReplay = ({ entries }: Props) => {
 
   return (
     <Card className="overflow-hidden p-0">
-      <RouteReplayMap route={route} distance={distance} follow={follow} />
+      <RouteReplayMap route={route} clock={clock} playbackMs={playbackMs} follow={follow} />
       <Card.Content className="flex flex-col gap-4 p-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {position && (
@@ -86,7 +144,7 @@ export const RouteReplay = ({ entries }: Props) => {
             </>
           )}
           <p className="font-bold tabular-nums">
-            {formatDistance(distance)} / {formatDistance(route.totalDistance)}
+            {formatDistance(position?.distance ?? 0)} / {formatDistance(route.totalDistance)}
           </p>
         </div>
         <Slider
@@ -154,10 +212,41 @@ export const RouteReplay = ({ entries }: Props) => {
               <Switch.Control>
                 <Switch.Thumb />
               </Switch.Control>
-              <span className="font-medium">地図を追従</span>
+              <span className="font-medium">自動カメラ</span>
             </Switch.Content>
           </Switch>
+          <Button
+            variant="secondary"
+            className="sm:ml-auto"
+            isDisabled={!canRecord || videoProgress !== undefined}
+            onPress={() => {
+              void exportVideo();
+            }}
+          >
+            <FilmStripIcon aria-hidden weight="bold" />
+            動画を書き出す
+          </Button>
         </div>
+        {videoProgress && (
+          <ProgressBar
+            aria-label={videoLabel(videoProgress)}
+            value={Math.round(videoProgress.ratio * 100)}
+          >
+            <Label className="font-bold">{videoLabel(videoProgress)}</Label>
+            <ProgressBar.Output />
+            <ProgressBar.Track>
+              <ProgressBar.Fill />
+            </ProgressBar.Track>
+          </ProgressBar>
+        )}
+        {videoError && (
+          <Alert status="danger">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Title>{videoError}</Alert.Title>
+            </Alert.Content>
+          </Alert>
+        )}
       </Card.Content>
     </Card>
   );
