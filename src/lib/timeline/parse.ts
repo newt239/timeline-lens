@@ -124,9 +124,21 @@ const parseSemanticSegment = (segment: unknown): TimelineEntry[] => {
 
   const timelinePath = dig(segment, "timelinePath");
   if (Array.isArray(timelinePath)) {
-    const points = compactPoints(timelinePath, (point) => dig(point, "point"));
+    const points: LatLng[] = [];
+    const times: number[] = [];
+    for (const item of timelinePath) {
+      const point = parseLatLng(dig(item, "point"));
+      const offsetMinutes = asNumber(dig(item, "durationMinutesOffsetFromStartTime"));
+      const time =
+        parseTime(dig(item, "time")) ??
+        (offsetMinutes === undefined ? undefined : start + offsetMinutes * 60_000);
+      if (point && time !== undefined) {
+        points.push(point);
+        times.push(time);
+      }
+    }
     if (points.length > 0) {
-      entries.push({ end, kind: "path", points, start } satisfies TrackPath);
+      entries.push({ end, kind: "path", points, start, times } satisfies TrackPath);
     }
   }
 
@@ -265,6 +277,54 @@ const recordTimeSpan = (group: RecordGroup, data: unknown) => {
 export const toRawRecord = (group: RecordGroup, data: unknown): RawRecord | undefined => {
   const span = recordTimeSpan(group, data);
   return span ? { data, group, ...span } : undefined;
+};
+
+export type PositionFix = { point: LatLng; time: number };
+
+const MAX_FIX_ACCURACY_METERS = 200;
+
+const MAX_FIX_GAP_MS = 10 * 60_000;
+
+export const parsePositionFix = (data: unknown): PositionFix | undefined => {
+  const position = dig(data, "position");
+  const point = parseLatLng(dig(position, "LatLng"));
+  const time = parseTime(dig(position, "timestamp"));
+  const accuracy = asNumber(dig(position, "accuracyMeters"));
+  if (!point || time === undefined || (accuracy ?? 0) > MAX_FIX_ACCURACY_METERS) {
+    return undefined;
+  }
+  return { point, time };
+};
+
+export const groupPositionFixes = (fixes: PositionFix[]): TrackPath[] => {
+  const sorted = fixes.toSorted((a, b) => a.time - b.time);
+  const paths: TrackPath[] = [];
+  let current: PositionFix[] = [];
+  const flush = () => {
+    const first = current[0];
+    const last = current.at(-1);
+    if (first && last && current.length > 1) {
+      paths.push({
+        end: last.time,
+        kind: "path",
+        points: current.map((fix) => fix.point),
+        start: first.time,
+        times: current.map((fix) => fix.time),
+      });
+    }
+    current = [];
+  };
+  for (const fix of sorted) {
+    const previous = current.at(-1);
+    if (previous && fix.time - previous.time > MAX_FIX_GAP_MS) {
+      flush();
+    }
+    if (!previous || previous.time !== fix.time) {
+      current.push(fix);
+    }
+  }
+  flush();
+  return paths;
 };
 
 export const parseElement = (format: TimelineFormat, element: unknown) =>

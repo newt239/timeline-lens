@@ -29,6 +29,7 @@ export type TrackPath = {
   start: number;
   end: number;
   points: LatLng[];
+  times: number[];
 };
 
 export type TimelineEntry = Activity | TrackPath | Visit;

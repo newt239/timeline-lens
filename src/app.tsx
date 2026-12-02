@@ -2,33 +2,35 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Alert, Button, Card, Spinner, Tabs, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import {
-  ChartBarIcon,
   FootprintsIcon,
   MapPinIcon,
   MapTrifoldIcon,
   PathIcon,
+  PlayCircleIcon,
   RobotIcon,
   SquaresFourIcon,
   TrashIcon,
 } from "@phosphor-icons/react";
 
 import { FileLoader } from "#/components/file-loader";
+import { PageNav } from "#/components/page-nav";
 import { PeriodChart } from "#/components/period-chart";
 import { PeriodTable } from "#/components/period-table";
 import { RangeControls } from "#/components/range-controls";
 import { RawExportPanel } from "#/components/raw-export-panel";
-import { SectionNav } from "#/components/section-nav";
+import { RouteReplay } from "#/components/route-replay";
 import { SiteFooter } from "#/components/site-footer";
 import { StatTiles } from "#/components/stat-tiles";
 import { TimelineMap } from "#/components/timeline-map";
 import { ActivityBreakdown, TopPlaces } from "#/components/top-places";
 import { periodRange, recentRange, toDateKey } from "#/lib/date";
+import { usePathname } from "#/lib/router";
 import { aggregateByPeriod, filterByRange, rankPlaces, summarize } from "#/lib/timeline/stats";
 import { clearStoredDataset, loadStoredDataset, saveDataset } from "#/lib/timeline/storage";
 
 import type { LoadSource } from "#/components/file-loader";
+import type { NavItem } from "#/components/page-nav";
 import type { ChartMetric } from "#/components/period-chart";
-import type { NavItem } from "#/components/section-nav";
 import type { Granularity } from "#/lib/date";
 import type { DateRange } from "#/lib/timeline/stats";
 import type { StoredDataset } from "#/lib/timeline/storage";
@@ -41,26 +43,26 @@ const GRANULARITY_LABELS: Record<Granularity, string> = { day: "日", month: "�
 
 const INITIAL_DAYS = 30;
 
-const SECTION_CLASS = "scroll-mt-4";
-
 const NAV_ITEMS: NavItem[] = [
-  { icon: SquaresFourIcon, id: "summary", label: "概要" },
-  { icon: MapTrifoldIcon, id: "map", label: "地図" },
-  { icon: MapPinIcon, id: "places", label: "場所" },
-  { icon: ChartBarIcon, id: "trend", label: "推移" },
-  { icon: RobotIcon, id: "export", label: "出力" },
+  { icon: SquaresFourIcon, label: "概要", path: "/" },
+  { icon: MapPinIcon, label: "場所", path: "/places" },
+  { icon: PlayCircleIcon, label: "再生", path: "/replay" },
+  { icon: RobotIcon, label: "出力", path: "/export" },
 ];
 
+const resolvePage = (pathname: string) =>
+  NAV_ITEMS.find((item) => item.path === pathname) ?? NAV_ITEMS[0];
+
 export const App = () => {
+  const pathname = usePathname();
+  const page = resolvePage(pathname);
   const [dataset, setDataset] = useState<Dataset>();
   const [isRestoring, setIsRestoring] = useState(true);
   const [storageError, setStorageError] = useState<string>();
   const [range, setRange] = useState<DateRange>({ from: "", to: "" });
   const [granularity, setGranularity] = useState<Granularity>("day");
   const [metric, setMetric] = useState<ChartMetric>("distance");
-  const [layers, setLayers] = useState<Set<LayerKey>>(
-    () => new Set(["visits", "activities", "paths"]),
-  );
+  const [layers, setLayers] = useState<Set<LayerKey>>(() => new Set(["visits", "activities"]));
 
   const filtered = useMemo(
     () => (dataset && range.from && range.to ? filterByRange(dataset.entries, range) : []),
@@ -148,107 +150,112 @@ export const App = () => {
           <div className="flex justify-center py-24">
             <Spinner aria-label="保存したデータを読み出し中" />
           </div>
-        ) : dataset ? (
+        ) : dataset && page ? (
           <>
-            <section
-              id="summary"
-              aria-label="概要"
-              className={`flex flex-col gap-4 ${SECTION_CLASS}`}
-            >
-              <RangeControls
-                range={range}
-                fullRange={dataset.fullRange}
-                granularity={granularity}
-                onRangeChange={setRange}
-                onGranularityChange={setGranularity}
-              />
-              <StatTiles total={total} />
-            </section>
+            <h1 className="sr-only">{page.label}</h1>
+            <RangeControls
+              range={range}
+              fullRange={dataset.fullRange}
+              granularity={page.path === "/places" ? granularity : undefined}
+              onRangeChange={setRange}
+              onGranularityChange={page.path === "/places" ? setGranularity : undefined}
+            />
 
-            <Card id="map" className={`overflow-hidden p-0 ${SECTION_CLASS}`}>
-              <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3 px-4 pt-4">
-                <Card.Title className="text-lg font-bold">地図</Card.Title>
-                <ToggleButtonGroup
-                  size="sm"
-                  selectionMode="multiple"
-                  selectedKeys={layers}
-                  onSelectionChange={(keys) => {
-                    setLayers(new Set([...keys].map(String) as LayerKey[]));
-                  }}
-                >
-                  <ToggleButton id="visits">
-                    <MapPinIcon aria-hidden weight="bold" />
-                    滞在
-                  </ToggleButton>
-                  <ToggleButton id="activities">
-                    <ToggleButtonGroup.Separator />
-                    <PathIcon aria-hidden weight="bold" />
-                    移動
-                  </ToggleButton>
-                  <ToggleButton id="paths">
-                    <ToggleButtonGroup.Separator />
-                    <FootprintsIcon aria-hidden weight="bold" />
-                    軌跡
-                  </ToggleButton>
-                </ToggleButtonGroup>
-              </Card.Header>
-              <TimelineMap
-                entries={filtered}
-                layers={{
-                  activities: layers.has("activities"),
-                  paths: layers.has("paths"),
-                  visits: layers.has("visits"),
-                }}
-              />
-            </Card>
+            {page.path === "/" && (
+              <>
+                <StatTiles total={total} />
+                <Card className="overflow-hidden p-0">
+                  <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3 px-4 pt-4">
+                    <Card.Title className="text-lg font-bold">地図</Card.Title>
+                    <ToggleButtonGroup
+                      size="sm"
+                      selectionMode="multiple"
+                      selectedKeys={layers}
+                      onSelectionChange={(keys) => {
+                        setLayers(new Set([...keys].map(String) as LayerKey[]));
+                      }}
+                    >
+                      <ToggleButton id="visits">
+                        <MapPinIcon aria-hidden weight="bold" />
+                        滞在
+                      </ToggleButton>
+                      <ToggleButton id="activities">
+                        <ToggleButtonGroup.Separator />
+                        <PathIcon aria-hidden weight="bold" />
+                        移動
+                      </ToggleButton>
+                      <ToggleButton id="paths">
+                        <ToggleButtonGroup.Separator />
+                        <FootprintsIcon aria-hidden weight="bold" />
+                        軌跡
+                      </ToggleButton>
+                    </ToggleButtonGroup>
+                  </Card.Header>
+                  <TimelineMap
+                    entries={filtered}
+                    layers={{
+                      activities: layers.has("activities"),
+                      paths: layers.has("paths"),
+                      visits: layers.has("visits"),
+                    }}
+                  />
+                </Card>
+              </>
+            )}
 
-            <div id="places" className={`grid gap-4 md:grid-cols-2 ${SECTION_CLASS}`}>
-              <TopPlaces places={topPlaces} />
-              <ActivityBreakdown byActivity={total.byActivity} />
-            </div>
+            {page.path === "/places" && (
+              <>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <TopPlaces places={topPlaces} />
+                  <ActivityBreakdown byActivity={total.byActivity} />
+                </div>
+                <Card>
+                  <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3">
+                    <Card.Title className="text-lg font-bold">
+                      {GRANULARITY_LABELS[granularity]}ごとの推移
+                    </Card.Title>
+                    <Tabs
+                      variant="secondary"
+                      selectedKey={metric}
+                      onSelectionChange={(key) => {
+                        setMetric(key === "stay" ? "stay" : "distance");
+                      }}
+                    >
+                      <Tabs.ListContainer>
+                        <Tabs.List aria-label="グラフの指標">
+                          <Tabs.Tab id="distance">
+                            移動距離
+                            <Tabs.Indicator />
+                          </Tabs.Tab>
+                          <Tabs.Tab id="stay">
+                            滞在時間
+                            <Tabs.Indicator />
+                          </Tabs.Tab>
+                        </Tabs.List>
+                      </Tabs.ListContainer>
+                    </Tabs>
+                  </Card.Header>
+                  <Card.Content className="flex flex-col gap-4">
+                    <PeriodChart periods={periods} granularity={granularity} metric={metric} />
+                    <PeriodTable
+                      periods={periods}
+                      granularity={granularity}
+                      onSelect={(key) => {
+                        setRange(periodRange(key, granularity));
+                      }}
+                    />
+                  </Card.Content>
+                </Card>
+              </>
+            )}
 
-            <Card id="trend" className={SECTION_CLASS}>
-              <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3">
-                <Card.Title className="text-lg font-bold">
-                  {GRANULARITY_LABELS[granularity]}ごとの推移
-                </Card.Title>
-                <Tabs
-                  variant="secondary"
-                  selectedKey={metric}
-                  onSelectionChange={(key) => {
-                    setMetric(key === "stay" ? "stay" : "distance");
-                  }}
-                >
-                  <Tabs.ListContainer>
-                    <Tabs.List aria-label="グラフの指標">
-                      <Tabs.Tab id="distance">
-                        移動距離
-                        <Tabs.Indicator />
-                      </Tabs.Tab>
-                      <Tabs.Tab id="stay">
-                        滞在時間
-                        <Tabs.Indicator />
-                      </Tabs.Tab>
-                    </Tabs.List>
-                  </Tabs.ListContainer>
-                </Tabs>
-              </Card.Header>
-              <Card.Content className="flex flex-col gap-4">
-                <PeriodChart periods={periods} granularity={granularity} metric={metric} />
-                <PeriodTable
-                  periods={periods}
-                  granularity={granularity}
-                  onSelect={(key) => {
-                    setRange(periodRange(key, granularity));
-                  }}
-                />
-              </Card.Content>
-            </Card>
+            {page.path === "/replay" && (
+              <RouteReplay key={`${range.from}:${range.to}`} entries={filtered} />
+            )}
 
-            <section id="export" aria-label="出力" className={SECTION_CLASS}>
-              <RawExportPanel records={dataset.records} range={range} />
-            </section>
-            <SectionNav items={NAV_ITEMS} />
+            {page.path === "/export" && <RawExportPanel records={dataset.records} range={range} />}
+
+            <PageNav items={NAV_ITEMS} activePath={page.path} />
           </>
         ) : (
           <FileLoader onLoad={handleLoad} />

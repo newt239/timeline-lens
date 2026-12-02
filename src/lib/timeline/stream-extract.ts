@@ -1,10 +1,13 @@
 import {
   FORMAT_ARRAY_KEYS,
+  groupPositionFixes,
   parseElement,
+  parsePositionFix,
   RECORD_GROUP_KEYS,
   toRawRecord,
 } from "#/lib/timeline/parse";
 
+import type { PositionFix } from "#/lib/timeline/parse";
 import type { RawRecord, RecordGroup, TimelineEntry, TimelineFormat } from "#/lib/timeline/types";
 
 const OPEN = new Set(["{", "["]);
@@ -13,6 +16,7 @@ const CLOSE = new Set(["}", "]"]);
 export const createTimelineExtractor = () => {
   const entries: TimelineEntry[] = [];
   const records: RawRecord[] = [];
+  const fixes: PositionFix[] = [];
   let format: TimelineFormat | undefined;
   let group: RecordGroup | undefined;
   let groupFormat: TimelineFormat | undefined;
@@ -33,6 +37,12 @@ export const createTimelineExtractor = () => {
     elementParts = undefined;
     if (groupFormat) {
       entries.push(...parseElement(groupFormat, data));
+    }
+    if (group === "rawSignals") {
+      const fix = parsePositionFix(data);
+      if (fix) {
+        fixes.push(fix);
+      }
     }
     const record = toRawRecord(group, data);
     if (record) {
@@ -111,7 +121,7 @@ export const createTimelineExtractor = () => {
     if (depth !== 0 || inString) {
       throw new SyntaxError("JSON が途中で終わっています。");
     }
-    return { entries, format, records };
+    return { entries: [...entries, ...groupPositionFixes(fixes)], format, records };
   };
 
   return { end, write };

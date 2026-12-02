@@ -1,12 +1,16 @@
 import { useEffect, useMemo } from "react";
 
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
+import { canvas } from "leaflet";
+import { CircleMarker, MapContainer, Polyline, Popup, useMap } from "react-leaflet";
 
-import { formatDistance, formatDuration, formatDate, formatTime } from "#/lib/date";
+import { ActivityIcon } from "#/components/activity-icon";
+import { BaseTileLayer } from "#/components/base-tile-layer";
+import { formatDate, formatDistance, formatDuration, formatTime } from "#/lib/date";
 import { activityColor, activityLabel } from "#/lib/timeline/labels";
+import { activityTrack, buildTrack } from "#/lib/timeline/track";
 
 import type { LatLng } from "#/lib/geo";
-import type { TimelineEntry } from "#/lib/timeline/types";
+import type { TimelineEntry, Visit } from "#/lib/timeline/types";
 
 import type { LatLngBoundsExpression, LatLngTuple } from "leaflet";
 
@@ -17,9 +21,21 @@ type Props = {
   layers: Layers;
 };
 
-const MAX_PATH_POINTS = 20_000;
-
 const toTuple = (point: LatLng): LatLngTuple => [point.lat, point.lng];
+
+const VISIT_COLORS: Record<Visit["semanticType"], string> = {
+  HOME: "#e8590c",
+  OTHER: "#1971c2",
+  WORK: "#7048e8",
+};
+
+const VISIT_LABELS: Record<Visit["semanticType"], string> = {
+  HOME: "自宅",
+  OTHER: "滞在",
+  WORK: "職場",
+};
+
+const CASING = { color: "#ffffff", interactive: false, opacity: 0.9 } as const;
 
 const FitBounds = ({ bounds }: { bounds: LatLngBoundsExpression | undefined }) => {
   const map = useMap();
@@ -31,28 +47,49 @@ const FitBounds = ({ bounds }: { bounds: LatLngBoundsExpression | undefined }) =
   return null;
 };
 
-const describeRange = (start: number, end: number) =>
-  `${formatDate(start)} ${formatTime(start)}〜${formatTime(end)} (${formatDuration(end - start)})`;
+const TimeRange = ({ start, end }: { start: number; end: number }) => (
+  <p className="tabular-nums">
+    {formatDate(start)} {formatTime(start)}〜{formatTime(end)}
+    <span className="ml-2 font-bold">{formatDuration(end - start)}</span>
+  </p>
+);
 
 export const TimelineMap = ({ entries, layers }: Props) => {
+  const renderer = useMemo(() => canvas({ tolerance: 8 }), []);
+  const track = useMemo(() => buildTrack(entries), [entries]);
+
+  const activityLines = useMemo(
+    () =>
+      entries
+        .filter((entry) => entry.kind === "activity")
+        .map((activity) => ({
+          activity,
+          positions: activityTrack(activity, track).points.map(toTuple),
+        })),
+    [entries, track],
+  );
+
   const bounds = useMemo<LatLngBoundsExpression | undefined>(() => {
     let minLat = 90;
     let maxLat = -90;
     let minLng = 180;
     let maxLng = -180;
+    const include = (point: LatLng) => {
+      minLat = Math.min(minLat, point.lat);
+      maxLat = Math.max(maxLat, point.lat);
+      minLng = Math.min(minLng, point.lng);
+      maxLng = Math.max(maxLng, point.lng);
+    };
     for (const entry of entries) {
-      const points =
-        entry.kind === "visit"
-          ? [entry.location]
-          : entry.kind === "activity"
-            ? [entry.from, entry.to]
-            : entry.points;
-      for (const point of points) {
-        minLat = Math.min(minLat, point.lat);
-        maxLat = Math.max(maxLat, point.lat);
-        minLng = Math.min(minLng, point.lng);
-        maxLng = Math.max(maxLng, point.lng);
+      if (entry.kind === "visit") {
+        include(entry.location);
+      } else if (entry.kind === "activity") {
+        include(entry.from);
+        include(entry.to);
       }
+    }
+    for (const point of track.points) {
+      include(point);
     }
     return minLat > maxLat
       ? undefined
@@ -60,97 +97,86 @@ export const TimelineMap = ({ entries, layers }: Props) => {
           [minLat, minLng],
           [maxLat, maxLng],
         ];
-  }, [entries]);
-
-  const pathStep = useMemo(() => {
-    const total = entries.reduce(
-      (sum, entry) => sum + (entry.kind === "path" ? entry.points.length : 0),
-      0,
-    );
-    return Math.max(1, Math.ceil(total / MAX_PATH_POINTS));
-  }, [entries]);
+  }, [entries, track]);
 
   return (
     <MapContainer
       className="h-[62dvh] min-h-[360px] w-full"
       center={[35.681, 139.767]}
       zoom={11}
-      preferCanvas
+      renderer={renderer}
     >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        maxZoom={19}
-      />
+      <BaseTileLayer />
       <FitBounds bounds={bounds} />
       {layers.paths &&
         entries.map((entry) =>
           entry.kind === "path" ? (
             <Polyline
               key={`path-${entry.start}-${entry.end}`}
-              positions={entry.points
-                .filter((_, index) => index % pathStep === 0)
-                .map((point) => toTuple(point))}
-              pathOptions={{ color: "#495057", opacity: 0.5, weight: 2 }}
+              positions={entry.points.map(toTuple)}
+              pathOptions={{ color: "#343a40", interactive: false, opacity: 0.55, weight: 2.5 }}
             />
           ) : null,
         )}
       {layers.activities &&
-        entries.map((entry) =>
-          entry.kind === "activity" ? (
-            <Polyline
-              key={`activity-${entry.start}-${entry.end}`}
-              positions={[entry.from, ...entry.path, entry.to].map((point) => toTuple(point))}
-              pathOptions={{
-                color: activityColor(entry.activityType),
-                dashArray: entry.path.length === 0 ? "6 6" : undefined,
-                opacity: 0.8,
-                weight: 3,
-              }}
-            >
-              <Popup>
-                <b>{activityLabel(entry.activityType)}</b> {formatDistance(entry.distanceMeters)}
-                <br />
-                {describeRange(entry.start, entry.end)}
-              </Popup>
-            </Polyline>
-          ) : null,
-        )}
+        activityLines.map(({ activity, positions }) => (
+          <Polyline
+            key={`activity-casing-${activity.start}-${activity.end}`}
+            positions={positions}
+            pathOptions={{ ...CASING, weight: 8 }}
+          />
+        ))}
+      {layers.activities &&
+        activityLines.map(({ activity, positions }) => (
+          <Polyline
+            key={`activity-${activity.start}-${activity.end}`}
+            positions={positions}
+            pathOptions={{
+              color: activityColor(activity.activityType),
+              dashArray: positions.length <= 2 ? "8 8" : undefined,
+              lineCap: "round",
+              lineJoin: "round",
+              opacity: 1,
+              weight: 4.5,
+            }}
+          >
+            <Popup>
+              <div className="flex flex-col gap-1.5">
+                <p className="flex items-center gap-2 text-base font-bold">
+                  <ActivityIcon type={activity.activityType} className="size-5" />
+                  {activityLabel(activity.activityType)}
+                  <span className="ml-auto tabular-nums">
+                    {formatDistance(activity.distanceMeters)}
+                  </span>
+                </p>
+                <TimeRange start={activity.start} end={activity.end} />
+              </div>
+            </Popup>
+          </Polyline>
+        ))}
       {layers.visits &&
         entries.map((entry) =>
           entry.kind === "visit" ? (
             <CircleMarker
               key={`visit-${entry.start}-${entry.end}`}
               center={toTuple(entry.location)}
-              radius={Math.min(14, 4 + Math.sqrt((entry.end - entry.start) / 3_600_000) * 2)}
+              radius={Math.min(13, 6 + Math.sqrt((entry.end - entry.start) / 3_600_000) * 2)}
               pathOptions={{
-                color:
-                  entry.semanticType === "HOME"
-                    ? "#e8590c"
-                    : entry.semanticType === "WORK"
-                      ? "#7048e8"
-                      : "#1971c2",
-                fillOpacity: 0.5,
-                weight: 1,
+                color: "#ffffff",
+                fillColor: VISIT_COLORS[entry.semanticType],
+                fillOpacity: 0.95,
+                opacity: 1,
+                weight: 2.5,
               }}
             >
               <Popup>
-                <b>
-                  {entry.name ??
-                    (entry.semanticType === "HOME"
-                      ? "自宅"
-                      : entry.semanticType === "WORK"
-                        ? "職場"
-                        : "滞在")}
-                </b>
-                {entry.address && (
-                  <>
-                    <br />
-                    {entry.address}
-                  </>
-                )}
-                <br />
-                {describeRange(entry.start, entry.end)}
+                <div className="flex flex-col gap-1.5">
+                  <p className="text-base font-bold">
+                    {entry.name ?? VISIT_LABELS[entry.semanticType]}
+                  </p>
+                  {entry.address && <p>{entry.address}</p>}
+                  <TimeRange start={entry.start} end={entry.end} />
+                </div>
               </Popup>
             </CircleMarker>
           ) : null,

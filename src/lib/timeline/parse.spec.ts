@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import { detectFormat, mergeEntries, parseTimeline } from "#/lib/timeline/parse";
+import {
+  detectFormat,
+  groupPositionFixes,
+  mergeEntries,
+  parsePositionFix,
+  parseTimeline,
+} from "#/lib/timeline/parse";
 
 const android = {
   semanticSegments: [
@@ -142,4 +148,21 @@ test("mergeEntries は重複を除いて時刻順に並べる", () => {
   expect(merged.map((entry) => entry.start)).toEqual(
     entries.map((entry) => entry.start).toSorted((a, b) => a - b),
   );
+});
+
+test("rawSignals の位置は誤差の大きい点を除き、時間の空いたところで区切る", () => {
+  const fix = (time: string, accuracyMeters: number) =>
+    parsePositionFix({
+      position: { LatLng: "35.0°, 139.0°", accuracyMeters, timestamp: time },
+    });
+  const fixes = [
+    fix("2026-01-01T00:00:00Z", 10),
+    fix("2026-01-01T00:01:00Z", 500),
+    fix("2026-01-01T00:02:00Z", 10),
+    fix("2026-01-01T01:00:00Z", 10),
+    fix("2026-01-01T01:01:00Z", 10),
+  ].filter((value) => value !== undefined);
+  expect(fixes).toHaveLength(4);
+  const paths = groupPositionFixes(fixes);
+  expect(paths.map((path) => path.points.length)).toStrictEqual([2, 2]);
 });
