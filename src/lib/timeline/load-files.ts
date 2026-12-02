@@ -22,7 +22,7 @@ const createWorker = () => {
   }
 };
 
-const loadInWorker =  async (
+const loadInWorker = async (
   worker: Worker,
   files: File[],
   onProgress: (progress: LoadProgress) => void,

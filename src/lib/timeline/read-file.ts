@@ -5,7 +5,7 @@ export const READ_FAILED_MESSAGE =
 
 type ChunkSource = Pick<Blob, "size" | "slice">;
 
-const readWithFileReader =  async (blob: Blob) =>
+const readWithFileReader = async (blob: Blob) =>
   new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader();
     reader.addEventListener("load", () => {
