@@ -14,6 +14,7 @@ export type LoadProgress = {
 export type LoadResult = { entries: TimelineEntry[]; formats: TimelineFormat[] };
 
 export type WorkerResponse =
+  | { type: "ready" }
   | ({ type: "progress" } & LoadProgress)
   | ({ type: "done" } & LoadResult)
   | { type: "error"; message: string };

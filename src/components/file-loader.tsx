@@ -14,6 +14,9 @@ type Props = {
   onLoad: (entries: TimelineEntry[]) => void;
 };
 
+const NO_FILE_MESSAGE =
+  "ファイルを受け取れませんでした。クラウド上のファイルは、いったん端末に保存してから選び直してください。";
+
 const progressLabel = (progress: LoadProgress) => {
   const suffix = progress.fileCount > 1 ? ` (${progress.fileIndex + 1}/${progress.fileCount})` : "";
   return progress.phase === "read" ? `読み込み中${suffix}` : `集計中${suffix}`;
@@ -27,7 +30,11 @@ export const FileLoader = ({ onLoad }: Props) => {
   const [isDragging, setIsDragging] = useState(false);
 
   const loadFiles = async (files: File[]) => {
-    if (files.length === 0 || progress) {
+    if (progress) {
+      return;
+    }
+    if (files.length === 0) {
+      setError(NO_FILE_MESSAGE);
       return;
     }
     setError(undefined);
@@ -120,12 +127,12 @@ export const FileLoader = ({ onLoad }: Props) => {
             aria-label="タイムラインの JSON ファイル"
             className="hidden"
             type="file"
-            accept=".json,application/json"
             multiple
             onChange={(event) => {
-              const files = [...(event.currentTarget.files ?? [])];
-              event.currentTarget.value = "";
-              void loadFiles(files);
+              const input = event.currentTarget;
+              void loadFiles([...(input.files ?? [])]).finally(() => {
+                input.value = "";
+              });
             }}
           />
         </Card.Content>
