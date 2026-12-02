@@ -75,7 +75,7 @@ export const FileLoader = ({ onLoad }: Props) => {
       : 0;
 
   return (
-    <section className="mx-auto flex w-full max-w-xl flex-col gap-6 pt-6 sm:pt-16">
+    <section className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 py-12 sm:py-20">
       <h1 className="sr-only">ファイルを読み込む</h1>
 
       <Card
@@ -93,7 +93,7 @@ export const FileLoader = ({ onLoad }: Props) => {
           void loadFiles([...event.dataTransfer.files]);
         }}
       >
-        <Card.Content className="flex flex-col items-center gap-5 py-10">
+        <Card.Content className="flex min-h-[40dvh] flex-col items-center justify-center gap-6 py-16 sm:py-24">
           {progress ? (
             <ProgressBar
               aria-label={progressLabel(progress)}
@@ -109,7 +109,7 @@ export const FileLoader = ({ onLoad }: Props) => {
             </ProgressBar>
           ) : (
             <>
-              <UploadSimpleIcon aria-hidden className="size-12 text-accent" weight="bold" />
+              <UploadSimpleIcon aria-hidden className="size-16 text-accent" weight="bold" />
               <Button
                 size="lg"
                 onPress={() => {
@@ -146,35 +146,35 @@ export const FileLoader = ({ onLoad }: Props) => {
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Disclosure>
+      <Disclosure className="flex w-full flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <Disclosure.Heading>
             <Button slot="trigger" variant="ghost" size="sm">
               対応しているファイル
               <Disclosure.Indicator />
             </Button>
           </Disclosure.Heading>
-          <Disclosure.Content>
-            <Disclosure.Body>
-              <ul className="list-disc space-y-1 pt-2 pl-5 text-sm">
-                <li>Android のタイムライン設定から書き出した Timeline.json</li>
-                <li>iOS の Google マップから書き出した JSON</li>
-                <li>Google Takeout の Semantic Location History (複数選択可)</li>
-              </ul>
-            </Disclosure.Body>
-          </Disclosure.Content>
-        </Disclosure>
-        <Button
-          variant="ghost"
-          isDisabled={progress !== undefined}
-          onPress={() => {
-            onLoad(loadSample(), "sample");
-          }}
-        >
-          <FlaskIcon aria-hidden weight="bold" />
-          サンプルで試す
-        </Button>
-      </div>
+          <Button
+            variant="ghost"
+            isDisabled={progress !== undefined}
+            onPress={() => {
+              onLoad(loadSample(), "sample");
+            }}
+          >
+            <FlaskIcon aria-hidden weight="bold" />
+            サンプルで試す
+          </Button>
+        </div>
+        <Disclosure.Content>
+          <Disclosure.Body>
+            <ul className="list-disc space-y-1 pt-2 pl-5 text-sm">
+              <li>Android のタイムライン設定から書き出した Timeline.json</li>
+              <li>iOS の Google マップから書き出した JSON</li>
+              <li>Google Takeout の Semantic Location History (複数選択可)</li>
+            </ul>
+          </Disclosure.Body>
+        </Disclosure.Content>
+      </Disclosure>
     </section>
   );
 };

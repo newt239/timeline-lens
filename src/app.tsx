@@ -18,6 +18,7 @@ import { PeriodTable } from "#/components/period-table";
 import { RangeControls } from "#/components/range-controls";
 import { RawExportPanel } from "#/components/raw-export-panel";
 import { SectionNav } from "#/components/section-nav";
+import { SiteFooter } from "#/components/site-footer";
 import { StatTiles } from "#/components/stat-tiles";
 import { TimelineMap } from "#/components/timeline-map";
 import { ActivityBreakdown, TopPlaces } from "#/components/top-places";
@@ -121,8 +122,8 @@ export const App = () => {
   };
 
   return (
-    <div className={`min-h-dvh ${dataset ? "pb-28 lg:pb-8 lg:pl-28" : ""}`}>
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4">
+    <div className={`flex min-h-dvh flex-col ${dataset ? "pb-28 lg:pb-8 lg:pl-28" : ""}`}>
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-4">
         <span className="flex items-center gap-2 text-lg font-bold">
           <MapTrifoldIcon aria-hidden className="size-6 text-accent" weight="fill" />
           Timeline Lens
@@ -134,7 +135,7 @@ export const App = () => {
           </Button>
         )}
       </header>
-      <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 pb-16">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pb-16">
         {storageError && (
           <Alert status="danger">
             <Alert.Indicator />
@@ -253,6 +254,7 @@ export const App = () => {
           <FileLoader onLoad={handleLoad} />
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 };
