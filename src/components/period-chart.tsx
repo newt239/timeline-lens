@@ -3,15 +3,16 @@ import { formatDistance, formatDuration, periodLabel } from "#/lib/date";
 import type { Granularity } from "#/lib/date";
 import type { PeriodStats } from "#/lib/timeline/stats";
 
-type Metric = "distance" | "stay";
+export type ChartMetric = "distance" | "stay";
 
 type Props = {
   periods: PeriodStats[];
   granularity: Granularity;
-  metric: Metric;
+  metric: ChartMetric;
 };
 
 const HEIGHT = 160;
+const LABEL_SPACE = 20;
 
 export const PeriodChart = ({ periods, granularity, metric }: Props) => {
   const values = periods.map((period) =>
@@ -19,33 +20,39 @@ export const PeriodChart = ({ periods, granularity, metric }: Props) => {
   );
   const max = Math.max(1, ...values);
   const barWidth = Math.max(4, Math.min(28, 720 / Math.max(1, periods.length)));
-  const gap = Math.max(1, barWidth * 0.2);
+  const gap = Math.max(2, barWidth * 0.25);
   const width = periods.length * (barWidth + gap);
+  const labelEvery = Math.max(1, Math.ceil(periods.length / 8));
 
   if (periods.length === 0) {
-    return <p className="muted">この範囲には記録がありません。</p>;
+    return <p className="py-8 text-center font-medium">この期間には記録がありません</p>;
   }
 
   return (
-    <div className="chart-scroll">
+    <div className="overflow-x-auto">
       <svg
         width={width}
-        height={HEIGHT + 20}
+        height={HEIGHT + LABEL_SPACE}
         role="img"
         aria-label={metric === "distance" ? "期間ごとの移動距離" : "期間ごとの滞在時間"}
       >
         {periods.map((period, index) => {
           const value = values[index] ?? 0;
-          const height = (value / max) * HEIGHT;
-          const label = periodLabel(period.key, granularity);
+          const height = Math.max(value > 0 ? 2 : 0, (value / max) * HEIGHT);
           const text = metric === "distance" ? formatDistance(value) : formatDuration(value);
           return (
             <g key={period.key} transform={`translate(${index * (barWidth + gap)}, 0)`}>
-              <title>{`${label}: ${text}`}</title>
-              <rect x={0} y={0} width={barWidth} height={HEIGHT} fill="transparent" />
-              <rect x={0} y={HEIGHT - height} width={barWidth} height={height} rx={2} />
-              {(index % Math.ceil(periods.length / 8) === 0 || periods.length <= 8) && (
-                <text x={0} y={HEIGHT + 14} fontSize={10}>
+              <title>{`${periodLabel(period.key, granularity)}: ${text}`}</title>
+              <rect
+                className="fill-accent"
+                x={0}
+                y={HEIGHT - height}
+                width={barWidth}
+                height={height}
+                rx={Math.min(4, barWidth / 2)}
+              />
+              {index % labelEvery === 0 && (
+                <text className="fill-foreground text-[10px]" x={0} y={HEIGHT + 14}>
                   {period.key.slice(5)}
                 </text>
               )}

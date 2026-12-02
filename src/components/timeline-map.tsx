@@ -71,7 +71,12 @@ export const TimelineMap = ({ entries, layers }: Props) => {
   }, [entries]);
 
   return (
-    <MapContainer className="map" center={[35.681, 139.767]} zoom={11} preferCanvas>
+    <MapContainer
+      className="h-[420px] w-full sm:h-[520px]"
+      center={[35.681, 139.767]}
+      zoom={11}
+      preferCanvas
+    >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"

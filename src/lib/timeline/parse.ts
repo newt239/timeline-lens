@@ -202,22 +202,27 @@ const parseLegacyActivitySegment = (segment: UnknownRecord): Activity | undefine
   };
 };
 
-const parseLegacy = (timelineObjects: unknown[]) => {
-  const entries: TimelineEntry[] = [];
-  for (const object of timelineObjects) {
-    const placeVisit = dig(object, "placeVisit");
-    const activitySegment = dig(object, "activitySegment");
-    const entry = isRecord(placeVisit)
-      ? parseLegacyPlaceVisit(placeVisit)
-      : isRecord(activitySegment)
-        ? parseLegacyActivitySegment(activitySegment)
-        : undefined;
-    if (entry) {
-      entries.push(entry);
-    }
-  }
-  return entries;
+const parseLegacyObject = (object: unknown): TimelineEntry[] => {
+  const placeVisit = dig(object, "placeVisit");
+  const activitySegment = dig(object, "activitySegment");
+  const entry = isRecord(placeVisit)
+    ? parseLegacyPlaceVisit(placeVisit)
+    : isRecord(activitySegment)
+      ? parseLegacyActivitySegment(activitySegment)
+      : undefined;
+  return entry ? [entry] : [];
 };
+
+export const FORMAT_ARRAY_KEYS: Record<string, TimelineFormat> = {
+  semanticSegments: "ondevice-android",
+  timelineObjects: "legacy",
+};
+
+export const parseElement = (format: TimelineFormat, element: unknown) =>
+  format === "legacy" ? parseLegacyObject(element) : parseSemanticSegment(element);
+
+export const UNSUPPORTED_FORMAT_MESSAGE =
+  "対応していない形式です。タイムラインのエクスポート (Timeline.json) か、Takeout の Semantic Location History の JSON を選んでください。";
 
 export const detectFormat = (json: unknown): TimelineFormat | undefined => {
   if (Array.isArray(json)) {
@@ -236,18 +241,15 @@ export type ParseResult = { entries: TimelineEntry[]; format: TimelineFormat };
 
 export const parseTimeline = (json: unknown): ParseResult => {
   const format = detectFormat(json);
-  if (format === "legacy") {
-    return { entries: parseLegacy(dig(json, "timelineObjects") as unknown[]), format };
+  if (!format) {
+    throw new UnsupportedFormatError(UNSUPPORTED_FORMAT_MESSAGE);
   }
-  if (format === "ondevice-android" || format === "ondevice-ios") {
-    const segments = (
-      format === "ondevice-ios" ? json : dig(json, "semanticSegments")
-    ) as unknown[];
-    return { entries: segments.flatMap((segment) => parseSemanticSegment(segment)), format };
-  }
-  throw new UnsupportedFormatError(
-    "対応していない形式です。タイムラインのエクスポート (Timeline.json) か、Takeout の Semantic Location History の JSON を選んでください。",
-  );
+  const elements = (
+    format === "ondevice-ios"
+      ? json
+      : dig(json, format === "legacy" ? "timelineObjects" : "semanticSegments")
+  ) as unknown[];
+  return { entries: elements.flatMap((element) => parseElement(format, element)), format };
 };
 
 const entryKey = (entry: TimelineEntry) => `${entry.kind}:${entry.start}:${entry.end}`;
