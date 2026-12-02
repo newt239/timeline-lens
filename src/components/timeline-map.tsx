@@ -72,7 +72,7 @@ export const TimelineMap = ({ entries, layers }: Props) => {
 
   return (
     <MapContainer
-      className="h-[420px] w-full sm:h-[520px]"
+      className="h-[62dvh] min-h-[360px] w-full"
       center={[35.681, 139.767]}
       zoom={11}
       preferCanvas

@@ -14,9 +14,9 @@ test("保存したデータをリロード後に復元し、消去ボタンで�
 
   render(<App />);
 
-  expect(await screen.findByText("日ごとの推移")).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "概要" })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "保存したデータを消去" }));
+  fireEvent.click(screen.getByRole("button", { name: "データを消去" }));
 
   expect(await screen.findByRole("button", { name: "サンプルで試す" })).toBeInTheDocument();
   await waitFor(async () => {
