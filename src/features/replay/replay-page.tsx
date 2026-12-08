@@ -19,7 +19,7 @@ import {
 } from "@phosphor-icons/react";
 
 import { ActivityIcon } from "#/components/activity-icon";
-import { recordReplayVideo, VIDEO_MIME_TYPE } from "#/features/replay/replay-video";
+import { CAN_EXPORT_VIDEO, recordReplayVideo } from "#/features/replay/replay-video";
 import { RouteReplayMap } from "#/features/replay/route-replay-map";
 import { formatDate, formatDistance, formatTime, toDateKey } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
@@ -57,10 +57,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
         route,
       });
       const start = route.segments[0]?.times[0] ?? Date.now();
-      downloadBlob(
-        blob,
-        `timeline-replay-${toDateKey(start)}.${blob.type === "video/mp4" ? "mp4" : "webm"}`,
-      );
+      downloadBlob(blob, `timeline-replay-${toDateKey(start)}.mp4`);
     } catch (error) {
       setVideoError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -204,7 +201,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
           <Button
             variant="secondary"
             className="sm:ml-auto"
-            isDisabled={!VIDEO_MIME_TYPE || videoProgress !== undefined}
+            isDisabled={!CAN_EXPORT_VIDEO || videoProgress !== undefined}
             onPress={() => {
               void exportVideo();
             }}

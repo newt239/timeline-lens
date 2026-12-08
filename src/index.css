@@ -15,6 +15,10 @@ body {
   background: var(--surface-secondary);
 }
 
+.leaflet-tile-container .leaflet-tile {
+  mix-blend-mode: plus-lighter;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;

@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 
-import { buildRoute, positionAt, stepCamera, targetCamera } from "#/lib/timeline/route";
+import { planCameraPath } from "#/lib/timeline/camera";
+import { buildRoute, positionAt } from "#/lib/timeline/route";
 
 import type { TimelineEntry } from "#/lib/timeline/types";
 
@@ -97,20 +98,31 @@ test("移動がないときは軌跡を使い、どちらもなければ空に�
   expect(positionAt(buildRoute([]), 0)).toBeUndefined();
 });
 
-test("前後の移動が大きいほどズームを引き、急に変えずに近づける", () => {
-  const near =
-    targetCamera(buildRoute([activity(0, 60_000, [139, 139.002], "WALKING")]), 30_000, 30_000, 600)
-      ?.zoom ?? 0;
-  const far =
-    targetCamera(buildRoute([activity(0, 60_000, [139, 139.2], "IN_TRAIN")]), 30_000, 30_000, 600)
-      ?.zoom ?? 0;
-  expect(near).toBeGreaterThan(far);
+test("前後の移動が大きいほどズームを引き、ズームの変化をなめらかにつなぐ", () => {
+  const near = planCameraPath(
+    buildRoute([activity(0, 60_000, [139, 139.002], "WALKING")]),
+    30_000,
+    600,
+  )(30_000);
+  const far = planCameraPath(
+    buildRoute([activity(0, 60_000, [139, 139.2], "IN_TRAIN")]),
+    30_000,
+    600,
+  )(30_000);
+  expect(near?.zoom ?? 0).toBeGreaterThan(far?.zoom ?? 0);
+  expect(far?.center.lng).toBeCloseTo(139.1, 3);
 
-  const stepped = stepCamera(
-    { center: { lat: 35, lng: 139 }, zoom: near },
-    { center: { lat: 35, lng: 139 }, zoom: far },
-    100,
+  const mixed = planCameraPath(
+    buildRoute([
+      activity(0, 60_000, [139, 139.001], "WALKING"),
+      activity(60_000, 120_000, [139.001, 139.3], "IN_TRAIN"),
+    ]),
+    30_000,
+    600,
   );
-  expect(stepped.zoom).toBeLessThan(near);
-  expect(stepped.zoom).toBeGreaterThan(far);
+  const zooms = Array.from({ length: 301 }, (_, index) => mixed(index * 400)?.zoom ?? 0);
+  const steps = zooms.slice(1).map((zoom, index) => Math.abs(zoom - (zooms[index] ?? 0)));
+  const range = Math.max(...zooms) - Math.min(...zooms);
+  expect(range).toBeGreaterThan(3);
+  expect(Math.max(...steps)).toBeLessThan(range / 15);
 });

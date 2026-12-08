@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { latLng } from "leaflet";
 import { CircleMarker, MapContainer, Polyline } from "react-leaflet";
 
 import { BaseTileLayer } from "#/components/base-tile-layer";
+import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor } from "#/lib/timeline/labels";
-import { stepCamera, targetCamera } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
-import type { Camera, Route, RoutePosition } from "#/lib/timeline/route";
+import type { Camera } from "#/lib/timeline/camera";
+import type { Route, RoutePosition } from "#/lib/timeline/route";
 
 import type { LatLngTuple, Map as LeafletMap } from "leaflet";
 
@@ -17,6 +19,18 @@ type Props = {
   clock: number;
   playbackMs: number;
   follow: boolean;
+};
+
+type ViewMover = {
+  _move: (center: ReturnType<typeof latLng>, zoom: number) => unknown;
+  _moveEnd: (zoomChanged: boolean) => unknown;
+};
+
+const moveCamera = (map: LeafletMap, { center, zoom }: Camera) => {
+  const zoomChanged = map.getZoom() !== zoom;
+  const mover = map as unknown as ViewMover;
+  mover._move(latLng(center.lat, center.lng), zoom);
+  mover._moveEnd(zoomChanged);
 };
 
 const toTuple = ({ lat, lng }: LatLng): LatLngTuple => [lat, lng];
@@ -35,7 +49,6 @@ const MARKER_OPTIONS = {
 
 export const RouteReplayMap = ({ route, position, clock, playbackMs, follow }: Props) => {
   const [map, setMap] = useState<LeafletMap | null>(null);
-  const cameraRef = useRef<{ camera: Camera; at: number }>(undefined);
   const segments = useMemo(
     () =>
       route.segments.map((segment) => {
@@ -70,21 +83,21 @@ export const RouteReplayMap = ({ route, position, clock, playbackMs, follow }: P
           : [...segment.latLngs.slice(0, position.pointIndex + 1), toTuple(position.point)],
   }));
 
+  const viewportPx = map ? Math.min(map.getSize().x, map.getSize().y) : 0;
+  const cameraPath = useMemo(
+    () => planCameraPath(route, playbackMs, viewportPx),
+    [route, playbackMs, viewportPx],
+  );
+
   useEffect(() => {
     if (!map || !follow) {
-      cameraRef.current = undefined;
       return;
     }
-    const size = map.getSize();
-    const target = targetCamera(route, clock, playbackMs, Math.min(size.x, size.y));
-    if (target) {
-      const now = performance.now();
-      const previous = cameraRef.current;
-      const camera = stepCamera(previous?.camera, target, now - (previous?.at ?? now));
-      cameraRef.current = { at: now, camera };
-      map.setView(toTuple(camera.center), camera.zoom, { animate: false });
+    const camera = cameraPath(clock);
+    if (camera) {
+      moveCamera(map, camera);
     }
-  }, [map, route, clock, playbackMs, follow]);
+  }, [map, cameraPath, clock, follow]);
 
   return (
     <MapContainer
