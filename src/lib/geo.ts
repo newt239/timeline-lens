@@ -39,3 +39,20 @@ export const haversineMeters = (a: LatLng, b: LatLng) => {
     Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
 };
+
+export type WorldPoint = { x: number; y: number };
+
+const MAX_MERCATOR_LAT = 85.051_128_78;
+
+export const toWorld = ({ lat, lng }: LatLng): WorldPoint => {
+  const sin = Math.sin(toRadians(Math.min(MAX_MERCATOR_LAT, Math.max(-MAX_MERCATOR_LAT, lat))));
+  return {
+    x: (lng + 180) / 360,
+    y: 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI),
+  };
+};
+
+export const fromWorld = ({ x, y }: WorldPoint): LatLng => ({
+  lat: (Math.atan(Math.exp(Math.PI * (1 - 2 * y))) * 360) / Math.PI - 90,
+  lng: x * 360 - 180,
+});

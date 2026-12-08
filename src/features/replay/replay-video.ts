@@ -1,9 +1,12 @@
 import { formatDate, formatDistance, formatTime } from "#/lib/date";
+import { toWorld } from "#/lib/geo";
+import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor, activityLabel } from "#/lib/timeline/labels";
-import { positionAt, stepCamera, targetCamera } from "#/lib/timeline/route";
+import { positionAt } from "#/lib/timeline/route";
 
-import type { LatLng } from "#/lib/geo";
-import type { Camera, Route, RoutePosition } from "#/lib/timeline/route";
+import type { WorldPoint } from "#/lib/geo";
+import type { Camera } from "#/lib/timeline/camera";
+import type { Route, RoutePosition } from "#/lib/timeline/route";
 
 export type VideoProgress = { phase: "tiles" | "record"; ratio: number };
 
@@ -15,65 +18,71 @@ type VideoOptions = {
 
 const WIDTH = 1280;
 const HEIGHT = 720;
-const FPS = 30;
+const FPS = 60;
+const END_HOLD_SECONDS = 1;
 const TILE_SIZE = 256;
+const MAX_TILES = 500;
+const MIN_POINT_GAP_PX = 1.5;
 const FONT_FAMILY = "system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
 
-export const VIDEO_MIME_TYPE =
-  typeof MediaRecorder === "undefined"
-    ? undefined
-    : [
-        "video/mp4;codecs=avc1.42E01E",
-        "video/mp4",
-        "video/webm;codecs=vp9",
-        "video/webm;codecs=vp8",
-        "video/webm",
-      ].find((type) => MediaRecorder.isTypeSupported(type));
+export const CAN_EXPORT_VIDEO = typeof VideoEncoder !== "undefined";
 
-const project = ({ lat, lng }: LatLng, zoom: number) => {
-  const scale = TILE_SIZE * 2 ** zoom;
-  const sin = Math.sin((lat * Math.PI) / 180);
-  return {
-    x: ((lng + 180) / 360) * scale,
-    y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale,
-  };
-};
+type ProjectedSegment = { color: string; xs: Float64Array; ys: Float64Array };
+
+type View = { centerX: number; centerY: number; scale: number };
 
 type Frame = { camera: Camera; position: RoutePosition; tileZoom: number };
 
+const projectSegments = (route: Route): ProjectedSegment[] =>
+  route.segments.map((segment) => {
+    const xs = new Float64Array(segment.points.length);
+    const ys = new Float64Array(segment.points.length);
+    for (const [index, point] of segment.points.entries()) {
+      const world = toWorld(point);
+      xs[index] = world.x;
+      ys[index] = world.y;
+    }
+    return { color: activityColor(segment.activityType), xs, ys };
+  });
+
+const viewOf = ({ center, zoom }: Camera): View => {
+  const world = toWorld(center);
+  return { centerX: world.x, centerY: world.y, scale: TILE_SIZE * 2 ** zoom };
+};
+
+const toScreen = (view: View, x: number, y: number) => ({
+  x: WIDTH / 2 + (x - view.centerX) * view.scale,
+  y: HEIGHT / 2 + (y - view.centerY) * view.scale,
+});
+
 const planFrames = (route: Route, playbackMs: number) => {
-  const count = Math.max(2, Math.round((playbackMs / 1000) * FPS));
+  const cameraPath = planCameraPath(route, playbackMs, HEIGHT);
+  const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
+  const count = moving + Math.round(END_HOLD_SECONDS * FPS);
   const frames: { camera: Camera; position: RoutePosition }[] = [];
-  let camera: Camera | undefined;
   for (let index = 0; index < count; index += 1) {
-    const clock = (route.totalClock * index) / (count - 1);
+    const clock = (route.totalClock * Math.min(index, moving - 1)) / (moving - 1);
     const position = positionAt(route, clock);
-    const target = targetCamera(route, clock, playbackMs, HEIGHT);
-    if (position && target) {
-      camera = stepCamera(camera, target, 1000 / FPS);
+    const camera = cameraPath(clock);
+    if (position && camera) {
       frames.push({ camera, position });
     }
   }
   return frames;
 };
 
-const tileKeysFor = ({ camera, tileZoom }: Pick<Frame, "camera" | "tileZoom">) => {
-  const scale = 2 ** (camera.zoom - tileZoom);
-  const center = project(camera.center, tileZoom);
-  const halfWidth = WIDTH / 2 / scale;
-  const halfHeight = HEIGHT / 2 / scale;
+const tileKeysAt = (camera: Camera, tileZoom: number) => {
+  const worldSize = TILE_SIZE * 2 ** tileZoom;
+  const pixelRatio = 2 ** (camera.zoom - tileZoom);
+  const center = toWorld(camera.center);
+  const left = center.x * worldSize - WIDTH / 2 / pixelRatio;
+  const right = center.x * worldSize + WIDTH / 2 / pixelRatio;
+  const top = center.y * worldSize - HEIGHT / 2 / pixelRatio;
+  const bottom = center.y * worldSize + HEIGHT / 2 / pixelRatio;
   const limit = 2 ** tileZoom;
   const keys: string[] = [];
-  for (
-    let x = Math.floor((center.x - halfWidth) / TILE_SIZE);
-    x <= Math.floor((center.x + halfWidth) / TILE_SIZE);
-    x += 1
-  ) {
-    for (
-      let y = Math.floor((center.y - halfHeight) / TILE_SIZE);
-      y <= Math.floor((center.y + halfHeight) / TILE_SIZE);
-      y += 1
-    ) {
+  for (let x = Math.floor(left / TILE_SIZE); x <= Math.floor(right / TILE_SIZE); x += 1) {
+    for (let y = Math.floor(top / TILE_SIZE); y <= Math.floor(bottom / TILE_SIZE); y += 1) {
       if (y >= 0 && y < limit) {
         keys.push(`${tileZoom}/${x}/${y}`);
       }
@@ -82,31 +91,35 @@ const tileKeysFor = ({ camera, tileZoom }: Pick<Frame, "camera" | "tileZoom">) =
   return keys;
 };
 
+const frameTileKeys = ({ camera, tileZoom }: Pick<Frame, "camera" | "tileZoom">) => [
+  ...(tileZoom > 0 ? tileKeysAt(camera, tileZoom - 1) : []),
+  ...tileKeysAt(camera, tileZoom),
+];
+
 const assignTileZooms = (frames: { camera: Camera; position: RoutePosition }[]) => {
   for (let bias = 0; ; bias += 1) {
     const planned = frames.map((frame) => ({
       ...frame,
       tileZoom: Math.max(0, Math.min(19, Math.round(frame.camera.zoom) - bias)),
     }));
-    const keys = new Set(planned.flatMap((frame) => tileKeysFor(frame)));
-    if (keys.size <= 600 || bias >= 3) {
+    const keys = new Set(planned.flatMap((frame) => frameTileKeys(frame)));
+    if (keys.size <= MAX_TILES || bias >= 3) {
       return { frames: planned, keys: [...keys] };
     }
   }
 };
 
-const loadImage = async (url: string) =>
-  new Promise<HTMLImageElement | undefined>((resolve) => {
-    const image = new Image();
-    image.crossOrigin = "anonymous";
-    image.addEventListener("load", () => {
-      resolve(image);
-    });
-    image.addEventListener("error", () => {
-      resolve(undefined);
-    });
-    image.src = url;
-  });
+const loadImage = async (url: string) => {
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.src = url;
+  try {
+    await image.decode();
+    return image;
+  } catch {
+    return;
+  }
+};
 
 const loadTiles = async (keys: string[], onProgress: (ratio: number) => void) => {
   const tiles = new Map<string, HTMLImageElement>();
@@ -134,77 +147,114 @@ const loadTiles = async (keys: string[], onProgress: (ratio: number) => void) =>
   return tiles;
 };
 
+const drawTiles = (
+  context: CanvasRenderingContext2D,
+  view: View,
+  camera: Camera,
+  tileZoom: number,
+  tiles: Map<string, HTMLImageElement>,
+) => {
+  const size = view.scale / 2 ** tileZoom;
+  for (const key of tileKeysAt(camera, tileZoom)) {
+    const image = tiles.get(key);
+    if (image) {
+      const [, x = 0, y = 0] = key.split("/").map(Number);
+      const corner = toScreen(view, x / 2 ** tileZoom, y / 2 ** tileZoom);
+      const left = Math.floor(corner.x);
+      const top = Math.floor(corner.y);
+      context.drawImage(
+        image,
+        left,
+        top,
+        Math.ceil(corner.x + size) - left,
+        Math.ceil(corner.y + size) - top,
+      );
+    }
+  }
+};
+
+const tracePath = (
+  context: CanvasRenderingContext2D,
+  view: View,
+  segment: ProjectedSegment,
+  count: number,
+  tip?: WorldPoint,
+) => {
+  context.beginPath();
+  let lastX = Number.NaN;
+  let lastY = Number.NaN;
+  for (let index = 0; index < count; index += 1) {
+    const { x, y } = toScreen(view, segment.xs[index] ?? 0, segment.ys[index] ?? 0);
+    if (index === 0) {
+      context.moveTo(x, y);
+    } else if (
+      index === count - 1 ||
+      Math.abs(x - lastX) + Math.abs(y - lastY) >= MIN_POINT_GAP_PX
+    ) {
+      context.lineTo(x, y);
+    } else {
+      continue;
+    }
+    lastX = x;
+    lastY = y;
+  }
+  if (tip) {
+    const { x, y } = toScreen(view, tip.x, tip.y);
+    context.lineTo(x, y);
+  }
+};
+
 const drawFrame = (
   context: CanvasRenderingContext2D,
-  route: Route,
+  segments: ProjectedSegment[],
   frame: Frame,
   tiles: Map<string, HTMLImageElement>,
 ) => {
   const { camera, position, tileZoom } = frame;
-  const scale = 2 ** (camera.zoom - tileZoom);
-  const center = project(camera.center, tileZoom);
-  const toScreen = (point: LatLng) => {
-    const projected = project(point, tileZoom);
-    return {
-      x: WIDTH / 2 + (projected.x - center.x) * scale,
-      y: HEIGHT / 2 + (projected.y - center.y) * scale,
-    };
-  };
+  const view = viewOf(camera);
 
   context.fillStyle = "#e9ecef";
   context.fillRect(0, 0, WIDTH, HEIGHT);
-  for (const key of tileKeysFor(frame)) {
-    const image = tiles.get(key);
-    const [, x = 0, y = 0] = key.split("/").map(Number);
-    if (image) {
-      context.drawImage(
-        image,
-        WIDTH / 2 + (x * TILE_SIZE - center.x) * scale,
-        HEIGHT / 2 + (y * TILE_SIZE - center.y) * scale,
-        TILE_SIZE * scale + 0.5,
-        TILE_SIZE * scale + 0.5,
-      );
-    }
+  if (tileZoom > 0) {
+    drawTiles(context, view, camera, tileZoom - 1, tiles);
   }
+  drawTiles(context, view, camera, tileZoom, tiles);
 
   context.lineCap = "round";
   context.lineJoin = "round";
-  const stroke = (points: LatLng[], color: string, width: number, alpha: number) => {
-    if (points.length < 2) {
-      return;
-    }
-    context.globalAlpha = alpha;
-    context.strokeStyle = color;
-    context.lineWidth = width;
-    context.beginPath();
-    for (const [index, point] of points.entries()) {
-      const { x, y } = toScreen(point);
-      if (index === 0) {
-        context.moveTo(x, y);
-      } else {
-        context.lineTo(x, y);
-      }
-    }
+  context.globalAlpha = 0.3;
+  context.lineWidth = 4;
+  for (const segment of segments) {
+    context.strokeStyle = segment.color;
+    tracePath(context, view, segment, segment.xs.length);
     context.stroke();
-    context.globalAlpha = 1;
-  };
-
-  for (const segment of route.segments) {
-    stroke(segment.points, activityColor(segment.activityType), 4, 0.3);
   }
-  for (const [index, segment] of route.segments.entries()) {
+  context.globalAlpha = 1;
+
+  const tip = toWorld(position.point);
+  for (const [index, segment] of segments.entries()) {
     if (index > position.segmentIndex) {
       break;
     }
-    const points =
-      index < position.segmentIndex
-        ? segment.points
-        : [...segment.points.slice(0, position.pointIndex + 1), position.point];
-    stroke(points, "#ffffff", 12, 0.9);
-    stroke(points, activityColor(segment.activityType), 7, 1);
+    const isCurrent = index === position.segmentIndex;
+    tracePath(
+      context,
+      view,
+      segment,
+      isCurrent ? position.pointIndex + 1 : segment.xs.length,
+      isCurrent ? tip : undefined,
+    );
+    context.globalAlpha = 0.9;
+    context.strokeStyle = "#ffffff";
+    context.lineWidth = 12;
+    context.stroke();
+    context.globalAlpha = 1;
+    context.strokeStyle = segment.color;
+    context.lineWidth = 7;
+    context.stroke();
   }
 
-  const marker = toScreen(position.point);
+  const marker = toScreen(view, tip.x, tip.y);
   context.beginPath();
   context.arc(marker.x, marker.y, 11, 0, Math.PI * 2);
   context.fillStyle = "#1971c2";
@@ -239,11 +289,35 @@ const drawFrame = (
   context.fillText(attribution, WIDTH - attributionWidth - 8, HEIGHT - 19);
 };
 
+const yieldToBrowser = async () =>
+  new Promise<void>((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.addEventListener("message", () => {
+      channel.port1.close();
+      resolve();
+    });
+    channel.port1.start();
+    channel.port2.postMessage(undefined);
+  });
+
 export const recordReplayVideo = async ({ route, playbackMs, onProgress }: VideoOptions) => {
-  const mimeType = VIDEO_MIME_TYPE;
-  if (!mimeType) {
+  const {
+    BufferTarget,
+    CanvasSource,
+    getFirstEncodableVideoCodec,
+    Mp4OutputFormat,
+    Output,
+    QUALITY_HIGH,
+  } = await import("mediabunny");
+  const codec = await getFirstEncodableVideoCodec(["avc", "vp9", "av1"], {
+    height: HEIGHT,
+    quality: QUALITY_HIGH,
+    width: WIDTH,
+  });
+  if (!CAN_EXPORT_VIDEO || !codec) {
     throw new Error("このブラウザは動画の書き出しに対応していません。");
   }
+
   const { frames, keys } = assignTileZooms(planFrames(route, playbackMs));
   const tiles = await loadTiles(keys, (ratio) => {
     onProgress({ phase: "tiles", ratio });
@@ -252,41 +326,38 @@ export const recordReplayVideo = async ({ route, playbackMs, onProgress }: Video
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
-  const context = canvas.getContext("2d");
+  const context = canvas.getContext("2d", { alpha: false });
   if (!context) {
     throw new Error("動画を描画できませんでした。");
   }
-  const stream = canvas.captureStream(FPS);
-  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 });
-  const chunks: Blob[] = [];
-  recorder.addEventListener("dataavailable", (event) => {
-    if (event.data.size > 0) {
-      chunks.push(event.data);
-    }
-  });
-  const stopped = new Promise<void>((resolve) => {
-    recorder.addEventListener("stop", () => {
-      resolve();
-    });
-  });
 
-  const first = frames[0];
-  if (first) {
-    drawFrame(context, route, first, tiles);
+  const output = new Output({
+    format: new Mp4OutputFormat({ fastStart: "in-memory" }),
+    target: new BufferTarget(),
+  });
+  const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH });
+  output.addVideoTrack(source, { frameRate: FPS });
+  const segments = projectSegments(route);
+  try {
+    await output.start();
+    let yieldedAt = performance.now();
+    for (const [index, frame] of frames.entries()) {
+      drawFrame(context, segments, frame, tiles);
+      await source.add(index / FPS, 1 / FPS);
+      if (performance.now() - yieldedAt > 50) {
+        onProgress({ phase: "record", ratio: (index + 1) / frames.length });
+        await yieldToBrowser();
+        yieldedAt = performance.now();
+      }
+    }
+    await output.finalize();
+  } catch (error) {
+    await output.cancel();
+    throw error;
   }
-  recorder.start();
-  const startedAt = performance.now();
-  for (const [index, frame] of frames.entries()) {
-    drawFrame(context, route, frame, tiles);
-    onProgress({ phase: "record", ratio: (index + 1) / frames.length });
-    await new Promise((resolve) => {
-      setTimeout(resolve, Math.max(0, startedAt + ((index + 1) * 1000) / FPS - performance.now()));
-    });
+  const { buffer } = output.target;
+  if (!buffer) {
+    throw new Error("動画を書き出せませんでした。");
   }
-  recorder.stop();
-  await stopped;
-  for (const track of stream.getTracks()) {
-    track.stop();
-  }
-  return new Blob(chunks, { type: mimeType.split(";")[0] });
+  return new Blob([buffer], { type: "video/mp4" });
 };

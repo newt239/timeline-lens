@@ -26,8 +26,6 @@ export type RoutePosition = {
   activityType: string;
 };
 
-export type Camera = { center: LatLng; zoom: number };
-
 const firstIndexAtOrAbove = (values: number[], target: number) => {
   let low = 0;
   let high = values.length;
@@ -155,45 +153,4 @@ export const positionAt = (route: Route, clock: number): RoutePosition | undefin
     segmentIndex,
     time: lerp(fromTime, segment.times[pointIndex + 1] ?? fromTime, ratio),
   };
-};
-
-export const targetCamera = (
-  route: Route,
-  clock: number,
-  playbackMs: number,
-  viewportPx: number,
-): Camera | undefined => {
-  const position = positionAt(route, clock);
-  if (!position) {
-    return undefined;
-  }
-  const window = (route.totalClock * 800) / Math.max(1, playbackMs);
-  let span = 0;
-  for (let index = 0; index <= 8; index += 1) {
-    const sampleClock = clock - window + (window * index) / 4;
-    const sample = positionAt(route, Math.min(route.totalClock, Math.max(0, sampleClock)));
-    if (sample) {
-      span = Math.max(span, 2 * haversineMeters(position.point, sample.point));
-    }
-  }
-  const metersPerPixel = span / (viewportPx * 0.45);
-  const zoom =
-    span > 0
-      ? Math.log2(
-          (156_543.033_92 * Math.cos((position.point.lat * Math.PI) / 180)) / metersPerPixel,
-        )
-      : 17;
-  return { center: position.point, zoom: Math.min(17, Math.max(4, zoom)) };
-};
-
-export const stepCamera = (
-  current: Camera | undefined,
-  target: Camera,
-  deltaMs: number,
-): Camera => {
-  if (!current) {
-    return target;
-  }
-  const ratio = 1 - Math.exp(-Math.max(0, deltaMs) / 900);
-  return { center: target.center, zoom: current.zoom + (target.zoom - current.zoom) * ratio };
 };
