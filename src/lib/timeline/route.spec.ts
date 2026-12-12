@@ -98,7 +98,7 @@ test("移動がないときは軌跡を使い、どちらもなければ空に�
   expect(positionAt(buildRoute([]), 0)).toBeUndefined();
 });
 
-test("前後の移動が大きいほどズームを引き、ズームの変化をなめらかにつなぐ", () => {
+test("移動が大きいルートほどズームを引き、再生中の倍率は一定に保つ", () => {
   const near = planCameraPath(
     buildRoute([activity(0, 60_000, [139, 139.002], "WALKING")]),
     30_000,
@@ -121,8 +121,6 @@ test("前後の移動が大きいほどズームを引き、ズームの変化�
     600,
   );
   const zooms = Array.from({ length: 301 }, (_, index) => mixed(index * 400)?.zoom ?? 0);
-  const steps = zooms.slice(1).map((zoom, index) => Math.abs(zoom - (zooms[index] ?? 0)));
-  const range = Math.max(...zooms) - Math.min(...zooms);
-  expect(range).toBeGreaterThan(3);
-  expect(Math.max(...steps)).toBeLessThan(range / 15);
+  expect(new Set(zooms).size).toBe(1);
+  expect(Number.isInteger(zooms[0])).toBe(true);
 });

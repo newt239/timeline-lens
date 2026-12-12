@@ -10,26 +10,12 @@ export type CameraPath = (clock: number) => Camera | undefined;
 
 const SAMPLES_PER_SECOND = 60;
 const LOOK_AROUND_SECONDS = 0.8;
-const ZOOM_OUT_LEAD_SECONDS = 0.8;
-const ZOOM_EASE_SECONDS = 0.6;
 const CENTER_EASE_SECONDS = 0.12;
 const MIN_ZOOM = 3;
 const MAX_ZOOM = 17;
 const EQUATOR_METERS_PER_PIXEL = 156_543.033_92;
 
 const clampIndex = (index: number, length: number) => Math.min(length - 1, Math.max(0, index));
-
-const slidingMin = (values: Float64Array, radius: number) => {
-  const result = new Float64Array(values.length);
-  for (let index = 0; index < values.length; index += 1) {
-    let min = Infinity;
-    for (let offset = -radius; offset <= radius; offset += 1) {
-      min = Math.min(min, values[clampIndex(index + offset, values.length)] ?? Infinity);
-    }
-    result[index] = min;
-  }
-  return result;
-};
 
 const boxBlur = (values: Float64Array, radius: number) => {
   const result = new Float64Array(values.length);
@@ -50,6 +36,11 @@ const boxBlur = (values: Float64Array, radius: number) => {
 const smooth = (values: Float64Array, seconds: number) => {
   const radius = Math.max(1, Math.round(seconds * SAMPLES_PER_SECOND));
   return boxBlur(boxBlur(boxBlur(values, radius), radius), radius);
+};
+
+const median = (values: Float64Array) => {
+  const sorted = Float64Array.from(values).sort();
+  return sorted[Math.floor(sorted.length / 2)] ?? MAX_ZOOM;
 };
 
 const fitZoom = (route: Route, clock: number, windowClock: number, viewportPx: number) => {
@@ -96,10 +87,7 @@ export const planCameraPath = (
     ys[index] = world.y;
     zooms[index] = fitZoom(route, clock, clockPerSecond * LOOK_AROUND_SECONDS, viewportPx);
   }
-  const zoomPlan = smooth(
-    slidingMin(zooms, Math.round(ZOOM_OUT_LEAD_SECONDS * SAMPLES_PER_SECOND)),
-    ZOOM_EASE_SECONDS,
-  );
+  const zoom = Math.floor(median(zooms));
   const xPlan = smooth(xs, CENTER_EASE_SECONDS);
   const yPlan = smooth(ys, CENTER_EASE_SECONDS);
 
@@ -109,6 +97,6 @@ export const planCameraPath = (
     const ratio = at - index;
     const mix = (values: Float64Array) =>
       (values[index] ?? 0) + ((values[index + 1] ?? 0) - (values[index] ?? 0)) * ratio;
-    return { center: fromWorld({ x: mix(xPlan), y: mix(yPlan) }), zoom: mix(zoomPlan) };
+    return { center: fromWorld({ x: mix(xPlan), y: mix(yPlan) }), zoom };
   };
 };
