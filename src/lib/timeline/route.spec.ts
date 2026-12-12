@@ -98,29 +98,27 @@ test("移動がないときは軌跡を使い、どちらもなければ空に�
   expect(positionAt(buildRoute([]), 0)).toBeUndefined();
 });
 
-test("移動が大きいルートほどズームを引き、再生中の倍率は一定に保つ", () => {
+test("移動が大きいルートほどズームを引き、再生中の倍率は一定に保ち、中心は現在地に合わせる", () => {
   const near = planCameraPath(
     buildRoute([activity(0, 60_000, [139, 139.002], "WALKING")]),
     30_000,
     600,
   )(30_000);
   const far = planCameraPath(
-    buildRoute([activity(0, 60_000, [139, 139.2], "IN_TRAIN")]),
+    buildRoute([activity(0, 60_000, [139, 141], "IN_TRAIN")]),
     30_000,
     600,
   )(30_000);
   expect(near?.zoom ?? 0).toBeGreaterThan(far?.zoom ?? 0);
-  expect(far?.center.lng).toBeCloseTo(139.1, 3);
+  expect(far?.center.lng).toBeCloseTo(140, 3);
 
-  const mixed = planCameraPath(
-    buildRoute([
-      activity(0, 60_000, [139, 139.001], "WALKING"),
-      activity(60_000, 120_000, [139.001, 139.3], "IN_TRAIN"),
-    ]),
-    30_000,
-    600,
-  );
+  const mixedRoute = buildRoute([
+    activity(0, 60_000, [139, 139.001], "WALKING"),
+    activity(60_000, 120_000, [139.001, 139.3], "IN_TRAIN"),
+  ]);
+  const mixed = planCameraPath(mixedRoute, 30_000, 600);
   const zooms = Array.from({ length: 301 }, (_, index) => mixed(index * 400)?.zoom ?? 0);
   expect(new Set(zooms).size).toBe(1);
   expect(Number.isInteger(zooms[0])).toBe(true);
+  expect(mixed(70_000)?.center).toStrictEqual(positionAt(mixedRoute, 70_000)?.point);
 });
