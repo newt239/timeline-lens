@@ -30,7 +30,7 @@ import { buildRoute, planPace, positionAt } from "#/lib/timeline/route";
 import type { VideoProgress } from "#/features/replay/replay-video";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
-const BASE_DURATION_MS = 30_000;
+const BASE_DURATION_MS = 60_000;
 
 const SPEEDS = ["0.5", "1", "2", "4"];
 

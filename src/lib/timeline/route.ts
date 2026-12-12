@@ -155,7 +155,7 @@ export const positionAt = (route: Route, clock: number): RoutePosition | undefin
   };
 };
 
-const TIME_WEIGHT = 0.25;
+const TIME_WEIGHT = 0.1;
 
 export type Pace = (progress: number) => number;
 
