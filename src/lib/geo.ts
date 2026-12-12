@@ -51,8 +51,3 @@ export const toWorld = ({ lat, lng }: LatLng): WorldPoint => {
     y: 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI),
   };
 };
-
-export const fromWorld = ({ x, y }: WorldPoint): LatLng => ({
-  lat: (Math.atan(Math.exp(Math.PI * (1 - 2 * y))) * 360) / Math.PI - 90,
-  lng: x * 360 - 180,
-});

@@ -1,8 +1,8 @@
-import { fromWorld, haversineMeters, toWorld } from "#/lib/geo";
+import { haversineMeters } from "#/lib/geo";
 import { positionAt } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
-import type { Route } from "#/lib/timeline/route";
+import type { Pace, Route } from "#/lib/timeline/route";
 
 export type Camera = { center: LatLng; zoom: number };
 
@@ -10,57 +10,33 @@ export type CameraPath = (clock: number) => Camera | undefined;
 
 const SAMPLES_PER_SECOND = 60;
 const LOOK_AROUND_SECONDS = 0.8;
-const ZOOM_OUT_LEAD_SECONDS = 0.8;
-const ZOOM_EASE_SECONDS = 0.6;
-const CENTER_EASE_SECONDS = 0.12;
+const ZOOM_IN_LEVELS = 2;
 const MIN_ZOOM = 3;
 const MAX_ZOOM = 17;
 const EQUATOR_METERS_PER_PIXEL = 156_543.033_92;
 
-const clampIndex = (index: number, length: number) => Math.min(length - 1, Math.max(0, index));
-
-const slidingMin = (values: Float64Array, radius: number) => {
-  const result = new Float64Array(values.length);
-  for (let index = 0; index < values.length; index += 1) {
-    let min = Infinity;
-    for (let offset = -radius; offset <= radius; offset += 1) {
-      min = Math.min(min, values[clampIndex(index + offset, values.length)] ?? Infinity);
-    }
-    result[index] = min;
-  }
-  return result;
+const median = (values: Float64Array) => {
+  const sorted = Float64Array.from(values).sort();
+  return sorted[Math.floor(sorted.length / 2)] ?? MAX_ZOOM;
 };
 
-const boxBlur = (values: Float64Array, radius: number) => {
-  const result = new Float64Array(values.length);
-  const width = radius * 2 + 1;
-  let sum = 0;
-  for (let offset = -radius; offset <= radius; offset += 1) {
-    sum += values[clampIndex(offset, values.length)] ?? 0;
-  }
-  for (let index = 0; index < values.length; index += 1) {
-    result[index] = sum / width;
-    sum +=
-      (values[clampIndex(index + radius + 1, values.length)] ?? 0) -
-      (values[clampIndex(index - radius, values.length)] ?? 0);
-  }
-  return result;
-};
-
-const smooth = (values: Float64Array, seconds: number) => {
-  const radius = Math.max(1, Math.round(seconds * SAMPLES_PER_SECOND));
-  return boxBlur(boxBlur(boxBlur(values, radius), radius), radius);
-};
-
-const fitZoom = (route: Route, clock: number, windowClock: number, viewportPx: number) => {
-  const position = positionAt(route, clock);
+const fitZoom = (
+  route: Route,
+  pace: Pace,
+  progress: number,
+  windowProgress: number,
+  viewportPx: number,
+) => {
+  const position = positionAt(route, pace(progress));
   if (!position) {
     return MAX_ZOOM;
   }
   let span = 0;
   for (let index = 0; index <= 8; index += 1) {
-    const sampleClock = clock - windowClock + (windowClock * index) / 4;
-    const sample = positionAt(route, Math.min(route.totalClock, Math.max(0, sampleClock)));
+    const sample = positionAt(
+      route,
+      pace(progress - windowProgress + (windowProgress * index) / 4),
+    );
     if (sample) {
       span = Math.max(span, 2 * haversineMeters(position.point, sample.point));
     }
@@ -77,6 +53,7 @@ const fitZoom = (route: Route, clock: number, windowClock: number, viewportPx: n
 
 export const planCameraPath = (
   route: Route,
+  pace: Pace,
   playbackMs: number,
   viewportPx: number,
 ): CameraPath => {
@@ -84,31 +61,15 @@ export const planCameraPath = (
     return () => {};
   }
   const count = Math.max(2, Math.round((playbackMs / 1000) * SAMPLES_PER_SECOND) + 1);
-  const clockPerSecond = (route.totalClock * 1000) / Math.max(1, playbackMs);
-  const xs = new Float64Array(count);
-  const ys = new Float64Array(count);
+  const windowProgress = (LOOK_AROUND_SECONDS * 1000) / Math.max(1, playbackMs);
   const zooms = new Float64Array(count);
   for (let index = 0; index < count; index += 1) {
-    const clock = (route.totalClock * index) / (count - 1);
-    const position = positionAt(route, clock);
-    const world = position ? toWorld(position.point) : { x: 0, y: 0 };
-    xs[index] = world.x;
-    ys[index] = world.y;
-    zooms[index] = fitZoom(route, clock, clockPerSecond * LOOK_AROUND_SECONDS, viewportPx);
+    zooms[index] = fitZoom(route, pace, index / (count - 1), windowProgress, viewportPx);
   }
-  const zoomPlan = smooth(
-    slidingMin(zooms, Math.round(ZOOM_OUT_LEAD_SECONDS * SAMPLES_PER_SECOND)),
-    ZOOM_EASE_SECONDS,
-  );
-  const xPlan = smooth(xs, CENTER_EASE_SECONDS);
-  const yPlan = smooth(ys, CENTER_EASE_SECONDS);
+  const zoom = Math.min(MAX_ZOOM, Math.floor(median(zooms)) + ZOOM_IN_LEVELS);
 
   return (clock) => {
-    const at = Math.min(1, Math.max(0, clock / Math.max(1, route.totalClock))) * (count - 1);
-    const index = Math.min(count - 2, Math.floor(at));
-    const ratio = at - index;
-    const mix = (values: Float64Array) =>
-      (values[index] ?? 0) + ((values[index + 1] ?? 0) - (values[index] ?? 0)) * ratio;
-    return { center: fromWorld({ x: mix(xPlan), y: mix(yPlan) }), zoom: mix(zoomPlan) };
+    const position = positionAt(route, Math.min(route.totalClock, Math.max(0, clock)));
+    return position && { center: position.point, zoom };
   };
 };

@@ -2,7 +2,7 @@ import { formatDate, formatDistance, formatTime } from "#/lib/date";
 import { toWorld } from "#/lib/geo";
 import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor, activityLabel } from "#/lib/timeline/labels";
-import { positionAt } from "#/lib/timeline/route";
+import { planPace, positionAt } from "#/lib/timeline/route";
 
 import type { WorldPoint } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
@@ -56,12 +56,13 @@ const toScreen = (view: View, x: number, y: number) => ({
 });
 
 const planFrames = (route: Route, playbackMs: number) => {
-  const cameraPath = planCameraPath(route, playbackMs, HEIGHT);
+  const pace = planPace(route);
+  const cameraPath = planCameraPath(route, pace, playbackMs, HEIGHT);
   const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
   const count = moving + Math.round(END_HOLD_SECONDS * FPS);
   const frames: { camera: Camera; position: RoutePosition }[] = [];
   for (let index = 0; index < count; index += 1) {
-    const clock = (route.totalClock * Math.min(index, moving - 1)) / (moving - 1);
+    const clock = pace(Math.min(index, moving - 1) / (moving - 1));
     const position = positionAt(route, clock);
     const camera = cameraPath(clock);
     if (position && camera) {

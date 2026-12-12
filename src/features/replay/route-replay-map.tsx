@@ -9,28 +9,29 @@ import { activityColor } from "#/lib/timeline/labels";
 
 import type { LatLng } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
-import type { Route, RoutePosition } from "#/lib/timeline/route";
+import type { Pace, Route, RoutePosition } from "#/lib/timeline/route";
 
 import type { LatLngTuple, Map as LeafletMap } from "leaflet";
 
 type Props = {
   route: Route;
+  pace: Pace;
   position: RoutePosition | undefined;
   clock: number;
   playbackMs: number;
   follow: boolean;
 };
 
-type ViewMover = {
-  _move: (center: ReturnType<typeof latLng>, zoom: number) => unknown;
-  _moveEnd: (zoomChanged: boolean) => unknown;
-};
-
 const moveCamera = (map: LeafletMap, { center, zoom }: Camera) => {
-  const zoomChanged = map.getZoom() !== zoom;
-  const mover = map as unknown as ViewMover;
-  mover._move(latLng(center.lat, center.lng), zoom);
-  mover._moveEnd(zoomChanged);
+  const target = latLng(center.lat, center.lng);
+  if (map.getZoom() !== zoom) {
+    map.setView(target, zoom, { animate: false });
+    return;
+  }
+  const offset = map.latLngToContainerPoint(target).subtract(map.getSize().divideBy(2)).round();
+  if (offset.x !== 0 || offset.y !== 0) {
+    map.panBy(offset, { animate: false });
+  }
 };
 
 const toTuple = ({ lat, lng }: LatLng): LatLngTuple => [lat, lng];
@@ -47,7 +48,7 @@ const MARKER_OPTIONS = {
   weight: 3,
 };
 
-export const RouteReplayMap = ({ route, position, clock, playbackMs, follow }: Props) => {
+export const RouteReplayMap = ({ route, pace, position, clock, playbackMs, follow }: Props) => {
   const [map, setMap] = useState<LeafletMap | null>(null);
   const segments = useMemo(
     () =>
@@ -85,8 +86,8 @@ export const RouteReplayMap = ({ route, position, clock, playbackMs, follow }: P
 
   const viewportPx = map ? Math.min(map.getSize().x, map.getSize().y) : 0;
   const cameraPath = useMemo(
-    () => planCameraPath(route, playbackMs, viewportPx),
-    [route, playbackMs, viewportPx],
+    () => planCameraPath(route, pace, playbackMs, viewportPx),
+    [route, pace, playbackMs, viewportPx],
   );
 
   useEffect(() => {
