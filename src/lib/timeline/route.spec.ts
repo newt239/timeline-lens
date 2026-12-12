@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 
 import { planCameraPath } from "#/lib/timeline/camera";
-import { buildRoute, positionAt } from "#/lib/timeline/route";
+import { buildRoute, planPace, positionAt } from "#/lib/timeline/route";
 
 import type { TimelineEntry } from "#/lib/timeline/types";
 
@@ -99,16 +99,10 @@ test("移動がないときは軌跡を使い、どちらもなければ空に�
 });
 
 test("移動が大きいルートほどズームを引き、再生中の倍率は一定に保ち、中心は現在地に合わせる", () => {
-  const near = planCameraPath(
-    buildRoute([activity(0, 60_000, [139, 139.002], "WALKING")]),
-    30_000,
-    600,
-  )(30_000);
-  const far = planCameraPath(
-    buildRoute([activity(0, 60_000, [139, 141], "IN_TRAIN")]),
-    30_000,
-    600,
-  )(30_000);
+  const nearRoute = buildRoute([activity(0, 60_000, [139, 139.002], "WALKING")]);
+  const farRoute = buildRoute([activity(0, 60_000, [139, 141], "IN_TRAIN")]);
+  const near = planCameraPath(nearRoute, planPace(nearRoute), 30_000, 600)(30_000);
+  const far = planCameraPath(farRoute, planPace(farRoute), 30_000, 600)(30_000);
   expect(near?.zoom ?? 0).toBeGreaterThan(far?.zoom ?? 0);
   expect(far?.center.lng).toBeCloseTo(140, 3);
 
@@ -116,9 +110,25 @@ test("移動が大きいルートほどズームを引き、再生中の倍率�
     activity(0, 60_000, [139, 139.001], "WALKING"),
     activity(60_000, 120_000, [139.001, 139.3], "IN_TRAIN"),
   ]);
-  const mixed = planCameraPath(mixedRoute, 30_000, 600);
+  const mixed = planCameraPath(mixedRoute, planPace(mixedRoute), 30_000, 600);
   const zooms = Array.from({ length: 301 }, (_, index) => mixed(index * 400)?.zoom ?? 0);
   expect(new Set(zooms).size).toBe(1);
   expect(Number.isInteger(zooms[0])).toBe(true);
   expect(mixed(70_000)?.center).toStrictEqual(positionAt(mixedRoute, 70_000)?.point);
+});
+
+test("移動距離の大きい区間ほど再生に時間をかけ、変化の小さい区間は早く進める", () => {
+  const route = buildRoute([
+    activity(0, 60_000, [139, 139.001], "WALKING"),
+    activity(60_000, 120_000, [139.001, 139.3], "IN_TRAIN"),
+  ]);
+  const pace = planPace(route);
+  const clocks = Array.from({ length: 101 }, (_, index) => pace(index / 100));
+  expect(clocks[0]).toBe(0);
+  expect(clocks.at(-1)).toBe(120_000);
+  expect(clocks.every((clock, index) => index === 0 || clock >= (clocks[index - 1] ?? 0))).toBe(
+    true,
+  );
+  expect(pace(0.2)).toBeGreaterThan(60_000);
+  expect(pace(0.6)).toBeLessThan(100_000);
 });

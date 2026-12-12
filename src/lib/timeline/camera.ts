@@ -2,7 +2,7 @@ import { haversineMeters } from "#/lib/geo";
 import { positionAt } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
-import type { Route } from "#/lib/timeline/route";
+import type { Pace, Route } from "#/lib/timeline/route";
 
 export type Camera = { center: LatLng; zoom: number };
 
@@ -20,15 +20,23 @@ const median = (values: Float64Array) => {
   return sorted[Math.floor(sorted.length / 2)] ?? MAX_ZOOM;
 };
 
-const fitZoom = (route: Route, clock: number, windowClock: number, viewportPx: number) => {
-  const position = positionAt(route, clock);
+const fitZoom = (
+  route: Route,
+  pace: Pace,
+  progress: number,
+  windowProgress: number,
+  viewportPx: number,
+) => {
+  const position = positionAt(route, pace(progress));
   if (!position) {
     return MAX_ZOOM;
   }
   let span = 0;
   for (let index = 0; index <= 8; index += 1) {
-    const sampleClock = clock - windowClock + (windowClock * index) / 4;
-    const sample = positionAt(route, Math.min(route.totalClock, Math.max(0, sampleClock)));
+    const sample = positionAt(
+      route,
+      pace(progress - windowProgress + (windowProgress * index) / 4),
+    );
     if (sample) {
       span = Math.max(span, 2 * haversineMeters(position.point, sample.point));
     }
@@ -45,6 +53,7 @@ const fitZoom = (route: Route, clock: number, windowClock: number, viewportPx: n
 
 export const planCameraPath = (
   route: Route,
+  pace: Pace,
   playbackMs: number,
   viewportPx: number,
 ): CameraPath => {
@@ -52,11 +61,10 @@ export const planCameraPath = (
     return () => {};
   }
   const count = Math.max(2, Math.round((playbackMs / 1000) * SAMPLES_PER_SECOND) + 1);
-  const clockPerSecond = (route.totalClock * 1000) / Math.max(1, playbackMs);
+  const windowProgress = (LOOK_AROUND_SECONDS * 1000) / Math.max(1, playbackMs);
   const zooms = new Float64Array(count);
   for (let index = 0; index < count; index += 1) {
-    const clock = (route.totalClock * index) / (count - 1);
-    zooms[index] = fitZoom(route, clock, clockPerSecond * LOOK_AROUND_SECONDS, viewportPx);
+    zooms[index] = fitZoom(route, pace, index / (count - 1), windowProgress, viewportPx);
   }
   const zoom = Math.min(MAX_ZOOM, Math.floor(median(zooms)) + ZOOM_IN_LEVELS);
 

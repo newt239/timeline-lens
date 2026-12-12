@@ -25,7 +25,7 @@ import { formatDate, formatDistance, formatTime, toDateKey } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
 import { activityLabel } from "#/lib/timeline/labels";
-import { buildRoute, positionAt } from "#/lib/timeline/route";
+import { buildRoute, planPace, positionAt } from "#/lib/timeline/route";
 
 import type { VideoProgress } from "#/features/replay/replay-video";
 import type { TimelineEntry } from "#/lib/timeline/types";
@@ -36,6 +36,7 @@ const SPEEDS = ["0.5", "1", "2", "4"];
 
 export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
   const route = useMemo(() => buildRoute(entries), [entries]);
+  const pace = useMemo(() => planPace(route), [route]);
   const params = useSearchParams();
   const speedParam = params.get("speed") ?? "1";
   const speed = SPEEDS.includes(speedParam) ? Number(speedParam) : 1;
@@ -89,7 +90,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
     };
   }, [isPlaying, speed]);
 
-  const clock = progress * route.totalClock;
+  const clock = pace(progress);
   const position = positionAt(route, clock);
 
   if (route.segments.length === 0) {
@@ -106,6 +107,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
     <Card className="overflow-hidden p-0">
       <RouteReplayMap
         route={route}
+        pace={pace}
         position={position}
         clock={clock}
         playbackMs={playbackMs}

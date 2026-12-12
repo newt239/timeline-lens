@@ -154,3 +154,35 @@ export const positionAt = (route: Route, clock: number): RoutePosition | undefin
     time: lerp(fromTime, segment.times[pointIndex + 1] ?? fromTime, ratio),
   };
 };
+
+const TIME_WEIGHT = 0.25;
+
+export type Pace = (progress: number) => number;
+
+export const planPace = (route: Route): Pace => {
+  const clocks = route.segments.flatMap((segment) => segment.clocks);
+  const distances = route.segments.flatMap((segment) => segment.distances);
+  const distanceWeight = route.totalDistance > 0 ? 1 - TIME_WEIGHT : 0;
+  const progresses = clocks.map(
+    (clock, index) =>
+      (1 - distanceWeight) * (clock / Math.max(1, route.totalClock)) +
+      distanceWeight * ((distances[index] ?? 0) / Math.max(1, route.totalDistance)),
+  );
+  return (progress) => {
+    const target = Math.min(1, Math.max(0, progress));
+    const index = firstIndexAtOrAbove(progresses, target);
+    const toProgress = progresses[index];
+    const fromProgress = progresses[index - 1];
+    if (toProgress === undefined) {
+      return route.totalClock;
+    }
+    if (fromProgress === undefined || toProgress <= fromProgress) {
+      return clocks[index] ?? 0;
+    }
+    return lerp(
+      clocks[index - 1] ?? 0,
+      clocks[index] ?? 0,
+      (target - fromProgress) / (toProgress - fromProgress),
+    );
+  };
+};
