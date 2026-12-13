@@ -6,6 +6,7 @@ import { CircleMarker, MapContainer, Polyline, Popup } from "react-leaflet";
 import { ActivityIcon } from "#/components/activity-icon";
 import { BaseTileLayer } from "#/components/base-tile-layer";
 import { FitMapSize } from "#/components/fit-map-size";
+import { MapZoomButtons } from "#/components/map-zoom-buttons";
 import { TimeRange } from "#/features/overview/time-range";
 import { formatDistance } from "#/lib/date";
 import { activityColor, activityLabel, SEMANTIC_LABELS } from "#/lib/timeline/labels";
@@ -84,9 +85,11 @@ export const TimelineMap = ({ entries, showVisits, showActivities, showPaths }: 
         ? { bounds, boundsOptions: { maxZoom: 15, padding: [24, 24] } }
         : { center: [35.681, 139.767], zoom: 11 })}
       renderer={renderer}
+      zoomControl={false}
     >
       <BaseTileLayer />
       <FitMapSize />
+      <MapZoomButtons />
       {showPaths &&
         entries.map((entry) =>
           entry.kind === "path" ? (

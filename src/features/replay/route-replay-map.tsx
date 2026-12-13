@@ -107,6 +107,7 @@ export const RouteReplayMap = ({ route, pace, position, clock, playbackMs, follo
       className="size-full"
       bounds={bounds}
       boundsOptions={{ maxZoom: 15, padding: [32, 32] }}
+      zoomControl={false}
     >
       <BaseTileLayer />
       <FitMapSize />

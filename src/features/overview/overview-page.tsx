@@ -25,13 +25,12 @@ export const OverviewPage = ({ entries }: { entries: TimelineEntry[] }) => {
           showPaths={layers.has("paths")}
           showVisits={layers.has("visits")}
         />
-        <div className="absolute top-3 right-3 z-[1000]">
+        <div className="absolute top-3 right-3 z-[1000] rounded-3xl border border-default bg-overlay p-1 text-overlay-foreground shadow-overlay">
           <ToggleButtonGroup
             aria-label="表示する項目"
             size="sm"
             selectionMode="multiple"
             selectedKeys={layers}
-            className="shadow-overlay"
             onSelectionChange={(keys) => {
               setSearchParams({ layers: [...keys].join(",") });
             }}
