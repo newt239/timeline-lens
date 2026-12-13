@@ -10,14 +10,24 @@ import type { Route, RoutePosition } from "#/lib/timeline/route";
 
 export type VideoProgress = { phase: "tiles" | "record"; ratio: number };
 
+export const VIDEO_ASPECTS = {
+  "16:9": { height: 720, width: 1280 },
+  "1:1": { height: 1080, width: 1080 },
+  "4:3": { height: 960, width: 1280 },
+  "9:16": { height: 1280, width: 720 },
+} as const;
+
+export type VideoAspect = keyof typeof VIDEO_ASPECTS;
+
+type Size = { width: number; height: number };
+
 type VideoOptions = {
   route: Route;
   playbackMs: number;
+  aspect: VideoAspect;
   onProgress: (progress: VideoProgress) => void;
 };
 
-const WIDTH = 1280;
-const HEIGHT = 720;
 const FPS = 60;
 const END_HOLD_SECONDS = 1;
 const TILE_SIZE = 256;
@@ -50,14 +60,14 @@ const viewOf = ({ center, zoom }: Camera): View => {
   return { centerX: world.x, centerY: world.y, scale: TILE_SIZE * 2 ** zoom };
 };
 
-const toScreen = (view: View, x: number, y: number) => ({
-  x: WIDTH / 2 + (x - view.centerX) * view.scale,
-  y: HEIGHT / 2 + (y - view.centerY) * view.scale,
+const toScreen = (size: Size, view: View, x: number, y: number) => ({
+  x: size.width / 2 + (x - view.centerX) * view.scale,
+  y: size.height / 2 + (y - view.centerY) * view.scale,
 });
 
-const planFrames = (route: Route, playbackMs: number) => {
+const planFrames = (route: Route, playbackMs: number, size: Size) => {
   const pace = planPace(route);
-  const cameraPath = planCameraPath(route, pace, playbackMs, HEIGHT);
+  const cameraPath = planCameraPath(route, pace, playbackMs, Math.min(size.width, size.height));
   const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
   const count = moving + Math.round(END_HOLD_SECONDS * FPS);
   const frames: { camera: Camera; position: RoutePosition }[] = [];
@@ -72,14 +82,14 @@ const planFrames = (route: Route, playbackMs: number) => {
   return frames;
 };
 
-const tileKeysAt = (camera: Camera, tileZoom: number) => {
+const tileKeysAt = (size: Size, camera: Camera, tileZoom: number) => {
   const worldSize = TILE_SIZE * 2 ** tileZoom;
   const pixelRatio = 2 ** (camera.zoom - tileZoom);
   const center = toWorld(camera.center);
-  const left = center.x * worldSize - WIDTH / 2 / pixelRatio;
-  const right = center.x * worldSize + WIDTH / 2 / pixelRatio;
-  const top = center.y * worldSize - HEIGHT / 2 / pixelRatio;
-  const bottom = center.y * worldSize + HEIGHT / 2 / pixelRatio;
+  const left = center.x * worldSize - size.width / 2 / pixelRatio;
+  const right = center.x * worldSize + size.width / 2 / pixelRatio;
+  const top = center.y * worldSize - size.height / 2 / pixelRatio;
+  const bottom = center.y * worldSize + size.height / 2 / pixelRatio;
   const limit = 2 ** tileZoom;
   const keys: string[] = [];
   for (let x = Math.floor(left / TILE_SIZE); x <= Math.floor(right / TILE_SIZE); x += 1) {
@@ -92,18 +102,18 @@ const tileKeysAt = (camera: Camera, tileZoom: number) => {
   return keys;
 };
 
-const frameTileKeys = ({ camera, tileZoom }: Pick<Frame, "camera" | "tileZoom">) => [
-  ...(tileZoom > 0 ? tileKeysAt(camera, tileZoom - 1) : []),
-  ...tileKeysAt(camera, tileZoom),
+const frameTileKeys = (size: Size, { camera, tileZoom }: Pick<Frame, "camera" | "tileZoom">) => [
+  ...(tileZoom > 0 ? tileKeysAt(size, camera, tileZoom - 1) : []),
+  ...tileKeysAt(size, camera, tileZoom),
 ];
 
-const assignTileZooms = (frames: { camera: Camera; position: RoutePosition }[]) => {
+const assignTileZooms = (frames: { camera: Camera; position: RoutePosition }[], size: Size) => {
   for (let bias = 0; ; bias += 1) {
     const planned = frames.map((frame) => ({
       ...frame,
       tileZoom: Math.max(0, Math.min(19, Math.round(frame.camera.zoom) - bias)),
     }));
-    const keys = new Set(planned.flatMap((frame) => frameTileKeys(frame)));
+    const keys = new Set(planned.flatMap((frame) => frameTileKeys(size, frame)));
     if (keys.size <= MAX_TILES || bias >= 3) {
       return { frames: planned, keys: [...keys] };
     }
@@ -150,25 +160,26 @@ const loadTiles = async (keys: string[], onProgress: (ratio: number) => void) =>
 
 const drawTiles = (
   context: CanvasRenderingContext2D,
+  size: Size,
   view: View,
   camera: Camera,
   tileZoom: number,
   tiles: Map<string, HTMLImageElement>,
 ) => {
-  const size = view.scale / 2 ** tileZoom;
-  for (const key of tileKeysAt(camera, tileZoom)) {
+  const tileSize = view.scale / 2 ** tileZoom;
+  for (const key of tileKeysAt(size, camera, tileZoom)) {
     const image = tiles.get(key);
     if (image) {
       const [, x = 0, y = 0] = key.split("/").map(Number);
-      const corner = toScreen(view, x / 2 ** tileZoom, y / 2 ** tileZoom);
+      const corner = toScreen(size, view, x / 2 ** tileZoom, y / 2 ** tileZoom);
       const left = Math.floor(corner.x);
       const top = Math.floor(corner.y);
       context.drawImage(
         image,
         left,
         top,
-        Math.ceil(corner.x + size) - left,
-        Math.ceil(corner.y + size) - top,
+        Math.ceil(corner.x + tileSize) - left,
+        Math.ceil(corner.y + tileSize) - top,
       );
     }
   }
@@ -176,6 +187,7 @@ const drawTiles = (
 
 const tracePath = (
   context: CanvasRenderingContext2D,
+  size: Size,
   view: View,
   segment: ProjectedSegment,
   count: number,
@@ -185,7 +197,7 @@ const tracePath = (
   let lastX = Number.NaN;
   let lastY = Number.NaN;
   for (let index = 0; index < count; index += 1) {
-    const { x, y } = toScreen(view, segment.xs[index] ?? 0, segment.ys[index] ?? 0);
+    const { x, y } = toScreen(size, view, segment.xs[index] ?? 0, segment.ys[index] ?? 0);
     if (index === 0) {
       context.moveTo(x, y);
     } else if (
@@ -200,13 +212,14 @@ const tracePath = (
     lastY = y;
   }
   if (tip) {
-    const { x, y } = toScreen(view, tip.x, tip.y);
+    const { x, y } = toScreen(size, view, tip.x, tip.y);
     context.lineTo(x, y);
   }
 };
 
 const drawFrame = (
   context: CanvasRenderingContext2D,
+  size: Size,
   segments: ProjectedSegment[],
   frame: Frame,
   tiles: Map<string, HTMLImageElement>,
@@ -215,11 +228,11 @@ const drawFrame = (
   const view = viewOf(camera);
 
   context.fillStyle = "#e9ecef";
-  context.fillRect(0, 0, WIDTH, HEIGHT);
+  context.fillRect(0, 0, size.width, size.height);
   if (tileZoom > 0) {
-    drawTiles(context, view, camera, tileZoom - 1, tiles);
+    drawTiles(context, size, view, camera, tileZoom - 1, tiles);
   }
-  drawTiles(context, view, camera, tileZoom, tiles);
+  drawTiles(context, size, view, camera, tileZoom, tiles);
 
   context.lineCap = "round";
   context.lineJoin = "round";
@@ -227,7 +240,7 @@ const drawFrame = (
   context.lineWidth = 4;
   for (const segment of segments) {
     context.strokeStyle = segment.color;
-    tracePath(context, view, segment, segment.xs.length);
+    tracePath(context, size, view, segment, segment.xs.length);
     context.stroke();
   }
   context.globalAlpha = 1;
@@ -240,6 +253,7 @@ const drawFrame = (
     const isCurrent = index === position.segmentIndex;
     tracePath(
       context,
+      size,
       view,
       segment,
       isCurrent ? position.pointIndex + 1 : segment.xs.length,
@@ -255,7 +269,7 @@ const drawFrame = (
     context.stroke();
   }
 
-  const marker = toScreen(view, tip.x, tip.y);
+  const marker = toScreen(size, view, tip.x, tip.y);
   context.beginPath();
   context.arc(marker.x, marker.y, 11, 0, Math.PI * 2);
   context.fillStyle = "#1971c2";
@@ -285,9 +299,9 @@ const drawFrame = (
   context.font = "14px system-ui, -apple-system, sans-serif";
   const attributionWidth = context.measureText(attribution).width;
   context.fillStyle = "rgba(255, 255, 255, 0.8)";
-  context.fillRect(WIDTH - attributionWidth - 16, HEIGHT - 24, attributionWidth + 16, 24);
+  context.fillRect(size.width - attributionWidth - 16, size.height - 24, attributionWidth + 16, 24);
   context.fillStyle = "#212529";
-  context.fillText(attribution, WIDTH - attributionWidth - 8, HEIGHT - 19);
+  context.fillText(attribution, size.width - attributionWidth - 8, size.height - 19);
 };
 
 const yieldToBrowser = async () =>
@@ -301,7 +315,13 @@ const yieldToBrowser = async () =>
     channel.port2.postMessage(undefined);
   });
 
-export const recordReplayVideo = async ({ route, playbackMs, onProgress }: VideoOptions) => {
+export const recordReplayVideo = async ({
+  route,
+  playbackMs,
+  aspect,
+  onProgress,
+}: VideoOptions) => {
+  const size = VIDEO_ASPECTS[aspect];
   const {
     BufferTarget,
     CanvasSource,
@@ -311,22 +331,22 @@ export const recordReplayVideo = async ({ route, playbackMs, onProgress }: Video
     QUALITY_HIGH,
   } = await import("mediabunny");
   const codec = await getFirstEncodableVideoCodec(["avc", "vp9", "av1"], {
-    height: HEIGHT,
+    height: size.height,
     quality: QUALITY_HIGH,
-    width: WIDTH,
+    width: size.width,
   });
   if (!CAN_EXPORT_VIDEO || !codec) {
     throw new Error("このブラウザは動画の書き出しに対応していません。");
   }
 
-  const { frames, keys } = assignTileZooms(planFrames(route, playbackMs));
+  const { frames, keys } = assignTileZooms(planFrames(route, playbackMs, size), size);
   const tiles = await loadTiles(keys, (ratio) => {
     onProgress({ phase: "tiles", ratio });
   });
 
   const canvas = document.createElement("canvas");
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  canvas.width = size.width;
+  canvas.height = size.height;
   const context = canvas.getContext("2d", { alpha: false });
   if (!context) {
     throw new Error("動画を描画できませんでした。");
@@ -343,7 +363,7 @@ export const recordReplayVideo = async ({ route, playbackMs, onProgress }: Video
     await output.start();
     let yieldedAt = performance.now();
     for (const [index, frame] of frames.entries()) {
-      drawFrame(context, segments, frame, tiles);
+      drawFrame(context, size, segments, frame, tiles);
       await source.add(index / FPS, 1 / FPS);
       if (performance.now() - yieldedAt > 50) {
         onProgress({ phase: "record", ratio: (index + 1) / frames.length });

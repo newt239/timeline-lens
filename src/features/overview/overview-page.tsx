@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 
-import { Card, ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { FootprintsIcon, MapPinIcon, PathIcon } from "@phosphor-icons/react";
 
+import { MapCard } from "#/components/map-card";
 import { StatTiles } from "#/features/overview/stat-tiles";
 import { TimelineMap } from "#/features/overview/timeline-map";
 import { setSearchParams, useSearchParams } from "#/lib/router";
@@ -17,14 +18,20 @@ export const OverviewPage = ({ entries }: { entries: TimelineEntry[] }) => {
 
   return (
     <>
-      <StatTiles total={total} />
-      <Card className="overflow-hidden p-0">
-        <Card.Header className="flex flex-row flex-wrap items-center justify-between gap-3 px-4 pt-4">
-          <Card.Title className="text-lg font-bold">地図</Card.Title>
+      <MapCard label="地図">
+        <TimelineMap
+          entries={entries}
+          showActivities={layers.has("activities")}
+          showPaths={layers.has("paths")}
+          showVisits={layers.has("visits")}
+        />
+        <div className="absolute top-3 right-3 z-[1000]">
           <ToggleButtonGroup
+            aria-label="表示する項目"
             size="sm"
             selectionMode="multiple"
             selectedKeys={layers}
+            className="shadow-overlay"
             onSelectionChange={(keys) => {
               setSearchParams({ layers: [...keys].join(",") });
             }}
@@ -44,14 +51,9 @@ export const OverviewPage = ({ entries }: { entries: TimelineEntry[] }) => {
               軌跡
             </ToggleButton>
           </ToggleButtonGroup>
-        </Card.Header>
-        <TimelineMap
-          entries={entries}
-          showActivities={layers.has("activities")}
-          showPaths={layers.has("paths")}
-          showVisits={layers.has("visits")}
-        />
-      </Card>
+        </div>
+      </MapCard>
+      <StatTiles total={total} />
     </>
   );
 };
