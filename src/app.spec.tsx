@@ -21,7 +21,7 @@ test("ページを切り替えても期間とデータを共有する", async ()
   });
 
   expect(await screen.findByRole("heading", { level: 1, name: "概要" })).toBeInTheDocument();
-  expect(screen.getByText("地図")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "地図" })).toBeInTheDocument();
   expect(screen.queryByText("日ごとの推移")).not.toBeInTheDocument();
 
   await act(async () => {

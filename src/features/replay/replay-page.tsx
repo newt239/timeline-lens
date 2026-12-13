@@ -7,40 +7,49 @@ import {
   Label,
   ProgressBar,
   Slider,
-  Switch,
   ToggleButton,
   ToggleButtonGroup,
 } from "@heroui/react";
 import {
   ArrowCounterClockwiseIcon,
+  CrosshairIcon,
   FilmStripIcon,
   PauseIcon,
   PlayIcon,
 } from "@phosphor-icons/react";
 
 import { ActivityIcon } from "#/components/activity-icon";
-import { CAN_EXPORT_VIDEO, recordReplayVideo } from "#/features/replay/replay-video";
+import { MapCard } from "#/components/map-card";
+import { CAN_EXPORT_VIDEO, recordReplayVideo, VIDEO_ASPECTS } from "#/features/replay/replay-video";
 import { RouteReplayMap } from "#/features/replay/route-replay-map";
-import { formatDate, formatDistance, formatTime, toDateKey } from "#/lib/date";
+import { formatDate, formatTime, toDateKey } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
 import { activityLabel } from "#/lib/timeline/labels";
 import { buildRoute, planPace, positionAt } from "#/lib/timeline/route";
 
-import type { VideoProgress } from "#/features/replay/replay-video";
+import type { VideoAspect, VideoProgress } from "#/features/replay/replay-video";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
 const BASE_DURATION_MS = 60_000;
 
 const SPEEDS = ["0.5", "1", "2", "4"];
 
+const ASPECTS = Object.keys(VIDEO_ASPECTS) as VideoAspect[];
+
+const isAspect = (value: string | null): value is VideoAspect =>
+  ASPECTS.some((aspect) => aspect === value);
+
 export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
   const route = useMemo(() => buildRoute(entries), [entries]);
   const pace = useMemo(() => planPace(route), [route]);
   const params = useSearchParams();
   const speedParam = params.get("speed") ?? "1";
-  const speed = SPEEDS.includes(speedParam) ? Number(speedParam) : 1;
+  const speedKey = SPEEDS.includes(speedParam) ? speedParam : "1";
+  const speed = Number(speedKey);
   const follow = params.get("follow") !== "off";
+  const aspectParam = params.get("aspect");
+  const aspect = isAspect(aspectParam) ? aspectParam : "16:9";
   const playbackMs = BASE_DURATION_MS / speed;
   const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -53,6 +62,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
     setVideoProgress({ phase: "tiles", ratio: 0 });
     try {
       const blob = await recordReplayVideo({
+        aspect,
         onProgress: setVideoProgress,
         playbackMs,
         route,
@@ -103,65 +113,58 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
     );
   }
 
+  const togglePlaying = () => {
+    if (progress >= 1) {
+      setProgress(0);
+    }
+    setIsPlaying((current) => !current);
+  };
+
+  const nextSpeed = SPEEDS[(SPEEDS.indexOf(speedKey) + 1) % SPEEDS.length] ?? "1";
+
   return (
-    <Card className="overflow-hidden p-0">
-      <RouteReplayMap
-        route={route}
-        pace={pace}
-        position={position}
-        clock={clock}
-        playbackMs={playbackMs}
-        follow={follow}
-      />
-      <Card.Content className="flex flex-col gap-4 p-4">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          {position && (
-            <>
-              <p className="text-xl font-bold tabular-nums">
-                {formatDate(position.time)} {formatTime(position.time)}
-              </p>
-              <p className="flex items-center gap-1.5 font-bold">
-                <ActivityIcon type={position.activityType} className="size-5" />
-                {activityLabel(position.activityType)}
-              </p>
-            </>
-          )}
-          <p className="font-bold tabular-nums">
-            {formatDistance(position?.distance ?? 0)} / {formatDistance(route.totalDistance)}
-          </p>
-        </div>
-        <Slider
-          aria-label="再生位置"
-          minValue={0}
-          maxValue={1000}
-          value={Math.round(progress * 1000)}
-          onChange={(value) => {
-            setProgress((Array.isArray(value) ? (value[0] ?? 0) : value) / 1000);
-          }}
+    <>
+      <MapCard label="地図">
+        <RouteReplayMap
+          route={route}
+          pace={pace}
+          position={position}
+          clock={clock}
+          playbackMs={playbackMs}
+          follow={follow}
+        />
+        {position && (
+          <div className="pointer-events-none absolute top-3 left-3 z-[1000] flex flex-col gap-0.5 rounded-2xl bg-background/60 px-3 py-2 backdrop-blur-sm">
+            <p className="text-lg leading-tight font-bold tabular-nums">
+              {formatDate(position.time)} {formatTime(position.time)}
+            </p>
+            <p className="flex items-center gap-1.5 text-sm font-bold text-muted">
+              <ActivityIcon type={position.activityType} className="size-4" />
+              {activityLabel(position.activityType)}
+            </p>
+          </div>
+        )}
+        <section
+          aria-label="再生"
+          className="absolute right-3 bottom-8 left-3 z-[1000] flex items-center gap-1 rounded-full border border-default bg-overlay/90 p-1 text-overlay-foreground shadow-overlay backdrop-blur-md sm:right-auto sm:bottom-3 sm:w-[32rem]"
         >
-          <Slider.Track>
-            <Slider.Fill />
-            <Slider.Thumb />
-          </Slider.Track>
-        </Slider>
-        <div className="flex flex-wrap items-center gap-3">
           <Button
-            onPress={() => {
-              if (progress >= 1) {
-                setProgress(0);
-              }
-              setIsPlaying((current) => !current);
-            }}
+            isIconOnly
+            size="sm"
+            aria-label={isPlaying ? "一時停止" : "再生"}
+            onPress={togglePlaying}
           >
             {isPlaying ? (
               <PauseIcon aria-hidden weight="fill" />
             ) : (
               <PlayIcon aria-hidden weight="fill" />
             )}
-            {isPlaying ? "一時停止" : "再生"}
           </Button>
           <Button
+            isIconOnly
+            size="sm"
             variant="ghost"
+            aria-label="最初から"
             isDisabled={progress === 0}
             onPress={() => {
               setIsPlaying(false);
@@ -169,72 +172,106 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
             }}
           >
             <ArrowCounterClockwiseIcon aria-hidden weight="bold" />
-            最初から
           </Button>
-          <ToggleButtonGroup
-            aria-label="再生速度"
-            size="sm"
-            selectionMode="single"
-            disallowEmptySelection
-            selectedKeys={new Set([String(speed)])}
-            onSelectionChange={(keys) => {
-              setSearchParams({ speed: String([...keys][0] ?? "1") });
+          <Slider
+            aria-label="再生位置"
+            className="min-w-0 flex-1 px-2"
+            minValue={0}
+            maxValue={1000}
+            value={Math.round(progress * 1000)}
+            onChange={(value) => {
+              setProgress((Array.isArray(value) ? (value[0] ?? 0) : value) / 1000);
             }}
           >
-            {SPEEDS.map((item, index) => (
-              <ToggleButton key={item} id={item} className="tabular-nums">
-                {index > 0 && <ToggleButtonGroup.Separator />}×{item}
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
-          <Switch
+            <Slider.Track>
+              <Slider.Fill />
+              <Slider.Thumb />
+            </Slider.Track>
+          </Slider>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`再生速度 ×${speedKey}`}
+            className="min-w-12 px-2 tabular-nums"
+            onPress={() => {
+              setSearchParams({ speed: nextSpeed === "1" ? undefined : nextSpeed });
+            }}
+          >
+            ×{speedKey}
+          </Button>
+          <ToggleButton
+            isIconOnly
+            size="sm"
+            aria-label="自動カメラ"
             isSelected={follow}
             onChange={(isSelected) => {
               setSearchParams({ follow: isSelected ? undefined : "off" });
             }}
           >
-            <Switch.Content>
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
-              <span className="font-medium">自動カメラ</span>
-            </Switch.Content>
-          </Switch>
-          <Button
-            variant="secondary"
-            className="sm:ml-auto"
-            isDisabled={!CAN_EXPORT_VIDEO || videoProgress !== undefined}
-            onPress={() => {
-              void exportVideo();
-            }}
-          >
-            <FilmStripIcon aria-hidden weight="bold" />
-            動画を書き出す
-          </Button>
-        </div>
-        {videoProgress && (
-          <ProgressBar
-            aria-label={videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
-            value={Math.round(videoProgress.ratio * 100)}
-          >
-            <Label className="font-bold">
-              {videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
-            </Label>
-            <ProgressBar.Output />
-            <ProgressBar.Track>
-              <ProgressBar.Fill />
-            </ProgressBar.Track>
-          </ProgressBar>
-        )}
-        {videoError && (
-          <Alert status="danger">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Title>{videoError}</Alert.Title>
-            </Alert.Content>
-          </Alert>
-        )}
-      </Card.Content>
-    </Card>
+            <CrosshairIcon aria-hidden weight="bold" />
+          </ToggleButton>
+        </section>
+      </MapCard>
+      <Card>
+        <Card.Header>
+          <Card.Title className="text-lg font-bold">動画の書き出し</Card.Title>
+        </Card.Header>
+        <Card.Content className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <ToggleButtonGroup
+              aria-label="縦横比"
+              size="sm"
+              selectionMode="single"
+              disallowEmptySelection
+              isDisabled={videoProgress !== undefined}
+              selectedKeys={new Set([aspect])}
+              onSelectionChange={(keys) => {
+                const [next = "16:9"] = [...keys].map(String);
+                setSearchParams({ aspect: next === "16:9" ? undefined : next });
+              }}
+            >
+              {ASPECTS.map((item, index) => (
+                <ToggleButton key={item} id={item} className="tabular-nums">
+                  {index > 0 && <ToggleButtonGroup.Separator />}
+                  {item}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            <Button
+              variant="secondary"
+              isDisabled={!CAN_EXPORT_VIDEO || videoProgress !== undefined}
+              onPress={() => {
+                void exportVideo();
+              }}
+            >
+              <FilmStripIcon aria-hidden weight="bold" />
+              動画を書き出す
+            </Button>
+          </div>
+          {videoProgress && (
+            <ProgressBar
+              aria-label={videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
+              value={Math.round(videoProgress.ratio * 100)}
+            >
+              <Label className="text-sm font-bold">
+                {videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
+              </Label>
+              <ProgressBar.Output />
+              <ProgressBar.Track>
+                <ProgressBar.Fill />
+              </ProgressBar.Track>
+            </ProgressBar>
+          )}
+          {videoError && (
+            <Alert status="danger">
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Title>{videoError}</Alert.Title>
+              </Alert.Content>
+            </Alert>
+          )}
+        </Card.Content>
+      </Card>
+    </>
   );
 };

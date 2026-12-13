@@ -4,6 +4,7 @@ import { latLng } from "leaflet";
 import { CircleMarker, MapContainer, Polyline } from "react-leaflet";
 
 import { BaseTileLayer } from "#/components/base-tile-layer";
+import { FitMapSize } from "#/components/fit-map-size";
 import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor } from "#/lib/timeline/labels";
 
@@ -103,11 +104,13 @@ export const RouteReplayMap = ({ route, pace, position, clock, playbackMs, follo
   return (
     <MapContainer
       ref={setMap}
-      className="h-[62dvh] min-h-[360px] w-full"
+      className="size-full"
       bounds={bounds}
       boundsOptions={{ maxZoom: 15, padding: [32, 32] }}
+      zoomControl={false}
     >
       <BaseTileLayer />
+      <FitMapSize />
       {segments.map((segment) => (
         <Polyline key={segment.key} positions={segment.latLngs} pathOptions={segment.background} />
       ))}
