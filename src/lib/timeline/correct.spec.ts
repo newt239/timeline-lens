@@ -208,3 +208,70 @@ test("徒歩では届かない速さの移動は乗り物として扱う", () =>
 
   expect(activitiesOf(corrected)[0]?.activityType).toBe("IN_VEHICLE");
 });
+
+const IKEBUKURO = { lat: 35.7295, lng: 139.7109 };
+const IIDABASHI = { lat: 35.7022, lng: 139.7453 };
+const NERIMA = { lat: 35.7377, lng: 139.6544 };
+const MITAKA = { lat: 35.7027, lng: 139.5607 };
+const OFF_NORTH = { lat: 35.8284, lng: 139.7433 };
+
+test("長い電車の移動中に、同じ場所へ何度も飛んだ点の固まりを取り除く", () => {
+  const corrected = correctEntries([
+    visit(0, 10 * MINUTE, IIDABASHI),
+    activity(10 * MINUTE, 60 * MINUTE, IIDABASHI, MITAKA, "IN_TRAIN", 40_000),
+    path([
+      [22 * MINUTE, between(IIDABASHI, IKEBUKURO, 0.2)],
+      [25 * MINUTE, OFF_NORTH],
+      [26 * MINUTE, OFF_NORTH],
+      [27 * MINUTE, OFF_NORTH],
+      [28 * MINUTE, OFF_NORTH],
+      [32 * MINUTE, between(IIDABASHI, IKEBUKURO, 0.5)],
+      [38 * MINUTE, IKEBUKURO],
+      [50 * MINUTE, between(IKEBUKURO, MITAKA, 0.5)],
+      [58 * MINUTE, MITAKA],
+    ]),
+    visit(60 * MINUTE, 90 * MINUTE, MITAKA),
+  ]);
+
+  expect(pathsOf(corrected)[0]?.times).toStrictEqual([
+    22 * MINUTE,
+    32 * MINUTE,
+    38 * MINUTE,
+    50 * MINUTE,
+    58 * MINUTE,
+  ]);
+  expect(activitiesOf(corrected)[0]?.distanceMeters).toBeLessThan(30_000);
+});
+
+test("到着駅を通り過ぎてすぐ戻ってくる点を取り除く", () => {
+  const overshoot = { lat: 35.7483, lng: 139.7079 };
+  const corrected = correctEntries([
+    visit(0, 10 * MINUTE, IIDABASHI),
+    activity(10 * MINUTE, 24 * MINUTE, IIDABASHI, IKEBUKURO, "IN_SUBWAY"),
+    path([
+      [12 * MINUTE, between(IIDABASHI, IKEBUKURO, 0.3)],
+      [17 * MINUTE, between(IIDABASHI, IKEBUKURO, 0.6)],
+      [23 * MINUTE, overshoot],
+      [23.5 * MINUTE, overshoot],
+      [24 * MINUTE, IKEBUKURO],
+    ]),
+    visit(24 * MINUTE, 40 * MINUTE, IKEBUKURO),
+  ]);
+
+  expect(pathsOf(corrected)[0]?.times).toStrictEqual([12 * MINUTE, 17 * MINUTE, 24 * MINUTE]);
+});
+
+test("間に別の移動がある滞在には、移動の始点と終点を寄せない", () => {
+  const station = between(NERIMA, IKEBUKURO, 0.05);
+  const entries: TimelineEntry[] = [
+    visit(0, 10 * MINUTE, NERIMA),
+    activity(10 * MINUTE, 25 * MINUTE, NERIMA, station, "WALKING", 1200),
+    activity(25 * MINUTE, 31 * MINUTE, station, IKEBUKURO, "IN_TRAIN"),
+    visit(31 * MINUTE, 60 * MINUTE, IKEBUKURO),
+  ];
+
+  const [walk] = activitiesOf(correctEntries(entries));
+
+  expect(walk?.activityType).toBe("WALKING");
+  expect(walk?.to).toStrictEqual(station);
+});

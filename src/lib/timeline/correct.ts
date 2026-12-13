@@ -18,8 +18,11 @@ const MIN_DURATION_MS = 60_000;
 const DETOUR_RATIO = 2.5;
 const RAIL_DETOUR_MARGIN_METERS = 3000;
 const ROAD_DETOUR_MARGIN_METERS = 10_000;
-const SPIKE_RATIO = 3;
+const SPIKE_RATIO = 2;
+const HUMAN_SPIKE_RATIO = 3;
 const SPIKE_MIN_METERS = 1500;
+const RUN_METERS = 300;
+const MAX_RUN_MS = 10 * 60_000;
 const AVERAGE_SPEED_FACTOR = 2;
 const STAY_LIMIT = 20 * KMH;
 const OPEN_LIMIT = 330 * KMH;
@@ -71,10 +74,26 @@ const anchorEndpoint = (point: LatLng, anchor: Visit | undefined, gapMs: number,
     ? anchor.location
     : point;
 
-const correctEndpoints = (activity: Activity, visits: Visit[]): Activity => {
+type Neighbors = { before: Visit | undefined; after: Visit | undefined };
+
+const adjacentVisits = (visits: Visit[], activities: Activity[]) => {
+  const timeline = [...visits, ...activities].toSorted((a, b) => a.start - b.start);
+  const neighbors = new Map<Activity, Neighbors>();
+  for (const [index, entry] of timeline.entries()) {
+    if (entry.kind === "activity") {
+      const before = timeline[index - 1];
+      const after = timeline[index + 1];
+      neighbors.set(entry, {
+        after: after?.kind === "visit" ? after : undefined,
+        before: before?.kind === "visit" ? before : undefined,
+      });
+    }
+  }
+  return neighbors;
+};
+
+const correctEndpoints = (activity: Activity, { before, after }: Neighbors): Activity => {
   const limit = speedLimit(activity);
-  const before = visits.findLast((visit) => visit.end <= activity.start + MIN_DURATION_MS);
-  const after = visits.find((visit) => visit.start >= activity.end - MIN_DURATION_MS);
   const from = anchorEndpoint(
     activity.from,
     before,
@@ -134,19 +153,56 @@ const visitContext = (visit: Visit): Context => ({
 
 const OPEN_CONTEXT: Context = { check: () => true, isHumanPowered: false, limit: OPEN_LIMIT };
 
-const isOutAndBack = (previous: Fix, fix: Fix, following: Fix, context: Context) => {
-  const out = haversineMeters(previous.point, fix.point);
-  const back = haversineMeters(fix.point, following.point);
+const isOutAndBack = (previous: Fix, run: Fix[], following: Fix, context: Context) => {
+  const first = run[0]!;
+  const last = run.at(-1)!;
+  const out = haversineMeters(previous.point, first.point);
+  const back = haversineMeters(last.point, following.point);
   const direct = haversineMeters(previous.point, following.point);
-  if (
-    Math.min(out, back) <= SPIKE_MIN_METERS ||
-    out + back <= SPIKE_RATIO * direct + SPIKE_MIN_METERS
-  ) {
+  const ratio = context.isHumanPowered ? HUMAN_SPIKE_RATIO : SPIKE_RATIO;
+  if (Math.min(out, back) <= SPIKE_MIN_METERS || out + back <= ratio * direct + SPIKE_MIN_METERS) {
     return false;
   }
+  if (context.isHumanPowered) {
+    return out + back > context.limit * Math.max(MIN_DURATION_MS, following.time - previous.time);
+  }
+  return last.time - first.time <= MAX_RUN_MS;
+};
+
+const runEnd = (fixes: Fix[], kept: number[], position: number) => {
+  const first = fixes[kept[position]!]!;
+  let end = position + 1;
+  while (
+    end < kept.length &&
+    haversineMeters(first.point, fixes[kept[end]!]!.point) <= RUN_METERS
+  ) {
+    end += 1;
+  }
+  return end;
+};
+
+const isSpikeRun = (
+  previous: number,
+  run: number[],
+  following: number,
+  fixes: Fix[],
+  contexts: Context[],
+) => {
+  const context = contexts[run[0]!]!;
+  const runFixes = run.map((index) => fixes[index]!);
+  const unreachableBefore = !reachable(
+    fixes[previous]!,
+    runFixes[0]!,
+    Math.max(context.limit, contexts[previous]!.limit),
+  );
+  const unreachableAfter = !reachable(
+    runFixes.at(-1)!,
+    fixes[following]!,
+    Math.max(context.limit, contexts[following]!.limit),
+  );
   return (
-    !context.isHumanPowered ||
-    out + back > context.limit * Math.max(MIN_DURATION_MS, following.time - previous.time)
+    (unreachableBefore && unreachableAfter) ||
+    isOutAndBack(fixes[previous]!, runFixes, fixes[following]!, context)
   );
 };
 
@@ -154,23 +210,20 @@ const removeSpikes = (fixes: Fix[], contexts: Context[]) => {
   let kept = fixes.map((_, index) => index);
   for (let pass = 0; pass < MAX_SPIKE_PASSES; pass += 1) {
     const next: number[] = [];
-    for (const [position, index] of kept.entries()) {
+    let position = 0;
+    while (position < kept.length) {
+      const end = runEnd(fixes, kept, position);
+      const run = kept.slice(position, end);
       const previous = next.at(-1);
-      const following = kept[position + 1];
-      const fix = fixes[index]!;
-      if (previous === undefined || following === undefined) {
-        next.push(index);
-        continue;
+      const following = kept[end];
+      if (
+        previous === undefined ||
+        following === undefined ||
+        !isSpikeRun(previous, run, following, fixes, contexts)
+      ) {
+        next.push(...run);
       }
-      const context = contexts[index]!;
-      const { limit } = context;
-      const isSpike =
-        (!reachable(fixes[previous]!, fix, Math.max(limit, contexts[previous]!.limit)) &&
-          !reachable(fix, fixes[following]!, Math.max(limit, contexts[following]!.limit))) ||
-        isOutAndBack(fixes[previous]!, fix, fixes[following]!, context);
-      if (!isSpike) {
-        next.push(index);
-      }
+      position = end;
     }
     if (next.length === kept.length) {
       break;
@@ -265,8 +318,16 @@ export const correctEntries = (entries: TimelineEntry[]): TimelineEntry[] => {
   const originals = entries
     .filter((entry) => entry.kind === "activity")
     .toSorted((a, b) => a.start - b.start);
+  const neighbors = adjacentVisits(visits, originals);
   const activities = originals.map((activity) =>
-    correctActivityPath(relabelImpossibleWalk(correctEndpoints(activity, visits))),
+    correctActivityPath(
+      relabelImpossibleWalk(
+        correctEndpoints(
+          activity,
+          neighbors.get(activity) ?? { after: undefined, before: undefined },
+        ),
+      ),
+    ),
   );
   const contextAt = createContextLookup(activities, visits);
 
