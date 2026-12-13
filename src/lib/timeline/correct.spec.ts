@@ -155,3 +155,56 @@ test("滞在中に遠くへ飛んだ点を取り除く", () => {
 
   expect(pathsOf(corrected)[0]?.times).toStrictEqual([10 * MINUTE, 30 * MINUTE]);
 });
+
+test("車での移動中に一度だけ遠くへ飛んですぐ戻る点を取り除く", () => {
+  const corrected = correctEntries([
+    visit(0, 10 * MINUTE, SHINJUKU),
+    activity(10 * MINUTE, 70 * MINUTE, SHINJUKU, TOKYO, "IN_PASSENGER_VEHICLE"),
+    path([
+      [20 * MINUTE, between(SHINJUKU, TOKYO, 0.2)],
+      [30 * MINUTE, OMIYA],
+      [40 * MINUTE, between(SHINJUKU, TOKYO, 0.5)],
+      [60 * MINUTE, between(SHINJUKU, TOKYO, 0.8)],
+    ]),
+    visit(70 * MINUTE, 90 * MINUTE, TOKYO),
+  ]);
+
+  expect(pathsOf(corrected)[0]?.times).toStrictEqual([20 * MINUTE, 40 * MINUTE, 60 * MINUTE]);
+});
+
+test("滞在や移動の記録がない時間でも、遠くへ飛んですぐ戻る点を取り除く", () => {
+  const corrected = correctEntries([
+    path([
+      [0, SHINJUKU],
+      [10 * MINUTE, between(SHINJUKU, TOKYO, 0.3)],
+      [20 * MINUTE, OMIYA],
+      [30 * MINUTE, between(SHINJUKU, TOKYO, 0.6)],
+      [40 * MINUTE, TOKYO],
+    ]),
+  ]);
+
+  expect(pathsOf(corrected)[0]?.times).toStrictEqual([0, 10 * MINUTE, 30 * MINUTE, 40 * MINUTE]);
+});
+
+test("徒歩の距離が歩ける速さを大きく超えていれば、歩ける距離までに抑える", () => {
+  const corrected = correctEntries([
+    visit(0, 10 * MINUTE, SHINJUKU),
+    activity(10 * MINUTE, 40 * MINUTE, SHINJUKU, between(SHINJUKU, TOKYO, 0.2), "WALKING", 15_000),
+    visit(40 * MINUTE, 60 * MINUTE, between(SHINJUKU, TOKYO, 0.2)),
+  ]);
+
+  const [walk] = activitiesOf(corrected);
+  expect(walk?.activityType).toBe("WALKING");
+  expect(walk?.distanceMeters).toBeLessThanOrEqual(5000);
+  expect(walk?.distanceMeters).toBeGreaterThan(3000);
+});
+
+test("徒歩では届かない速さの移動は乗り物として扱う", () => {
+  const corrected = correctEntries([
+    visit(0, 10 * MINUTE, SHINJUKU),
+    activity(10 * MINUTE, 20 * MINUTE, SHINJUKU, TOKYO, "WALKING"),
+    visit(20 * MINUTE, 60 * MINUTE, TOKYO),
+  ]);
+
+  expect(activitiesOf(corrected)[0]?.activityType).toBe("IN_VEHICLE");
+});

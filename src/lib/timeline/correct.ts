@@ -4,26 +4,29 @@ import { activityTrack, buildTrack } from "#/lib/timeline/route";
 import type { LatLng } from "#/lib/geo";
 import type { Activity, TimelineEntry, TrackPath, Visit } from "#/lib/timeline/types";
 
-type SpeedRule = { base: number; cap: number };
+type SpeedRule = { base: number; cap: number; sustained?: number };
 
 type Fix = { point: LatLng; time: number };
 
-type Context = { limit: number; check: (fix: Fix) => boolean };
+type Context = { limit: number; isHumanPowered: boolean; check: (fix: Fix) => boolean };
 
 const KMH = 1000 / 3_600_000;
 const SLACK_METERS = 1000;
 const STAY_RADIUS_METERS = 2000;
 const ADJACENT_GAP_MS = 30 * 60_000;
 const MIN_DURATION_MS = 60_000;
-const RAIL_DETOUR_RATIO = 2.5;
+const DETOUR_RATIO = 2.5;
 const RAIL_DETOUR_MARGIN_METERS = 3000;
+const ROAD_DETOUR_MARGIN_METERS = 10_000;
+const SPIKE_RATIO = 3;
+const SPIKE_MIN_METERS = 1500;
 const AVERAGE_SPEED_FACTOR = 2;
 const STAY_LIMIT = 20 * KMH;
-const OPEN_LIMIT = 1100 * KMH;
+const OPEN_LIMIT = 330 * KMH;
 const MAX_SPIKE_PASSES = 5;
 
 const SPEED_RULES: Record<string, SpeedRule> = {
-  CYCLING: { base: 45, cap: 60 },
+  CYCLING: { base: 45, cap: 60, sustained: 30 },
   FLYING: { base: 1100, cap: 1100 },
   IN_BUS: { base: 90, cap: 120 },
   IN_FERRY: { base: 60, cap: 90 },
@@ -33,20 +36,26 @@ const SPEED_RULES: Record<string, SpeedRule> = {
   IN_TRAM: { base: 80, cap: 80 },
   IN_VEHICLE: { base: 130, cap: 330 },
   MOTORCYCLING: { base: 130, cap: 200 },
-  RUNNING: { base: 30, cap: 30 },
+  RUNNING: { base: 30, cap: 30, sustained: 20 },
   SAILING: { base: 60, cap: 90 },
-  STILL: { base: 20, cap: 20 },
-  WALKING: { base: 20, cap: 20 },
+  STILL: { base: 20, cap: 20, sustained: 8 },
+  WALKING: { base: 20, cap: 20, sustained: 8 },
 };
 
 const DEFAULT_RULE: SpeedRule = { base: 130, cap: 330 };
 
 const RAIL_TYPES = new Set(["IN_SUBWAY", "IN_TRAIN", "IN_TRAM"]);
 
+const VEHICLE_TYPE = "IN_VEHICLE";
+
+const ruleOf = (activityType: string) => SPEED_RULES[activityType] ?? DEFAULT_RULE;
+
+const isHumanPowered = (activityType: string) => ruleOf(activityType).sustained !== undefined;
+
 const durationOf = (start: number, end: number) => Math.max(MIN_DURATION_MS, end - start);
 
 const speedLimit = (activity: Activity) => {
-  const rule = SPEED_RULES[activity.activityType] ?? DEFAULT_RULE;
+  const rule = ruleOf(activity.activityType);
   const average =
     haversineMeters(activity.from, activity.to) / durationOf(activity.start, activity.end);
   return Math.min(rule.cap * KMH, Math.max(rule.base * KMH, average * AVERAGE_SPEED_FACTOR));
@@ -81,32 +90,67 @@ const correctEndpoints = (activity: Activity, visits: Visit[]): Activity => {
   return from === activity.from && to === activity.to ? activity : { ...activity, from, to };
 };
 
+const relabelImpossibleWalk = (activity: Activity): Activity => {
+  const rule = ruleOf(activity.activityType);
+  if (rule.sustained === undefined) {
+    return activity;
+  }
+  const direct = haversineMeters(activity.from, activity.to);
+  return direct > SLACK_METERS + rule.cap * KMH * durationOf(activity.start, activity.end)
+    ? { ...activity, activityType: VEHICLE_TYPE }
+    : activity;
+};
+
 const activityContext = (activity: Activity): Context => {
   const limit = speedLimit(activity);
   const start = { point: activity.from, time: activity.start };
   const end = { point: activity.to, time: activity.end };
   const direct = haversineMeters(activity.from, activity.to);
-  const detourLimit = Math.max(direct * RAIL_DETOUR_RATIO, direct + RAIL_DETOUR_MARGIN_METERS);
-  const isRail = RAIL_TYPES.has(activity.activityType);
+  const humanPowered = isHumanPowered(activity.activityType);
+  const detourLimit = Math.max(
+    direct * DETOUR_RATIO,
+    direct +
+      (RAIL_TYPES.has(activity.activityType)
+        ? RAIL_DETOUR_MARGIN_METERS
+        : ROAD_DETOUR_MARGIN_METERS),
+  );
   return {
     check: (fix) =>
       reachable(start, fix, limit) &&
       reachable(fix, end, limit) &&
-      (!isRail ||
+      (humanPowered ||
         haversineMeters(activity.from, fix.point) + haversineMeters(fix.point, activity.to) <=
           detourLimit),
+    isHumanPowered: humanPowered,
     limit,
   };
 };
 
 const visitContext = (visit: Visit): Context => ({
   check: (fix) => haversineMeters(visit.location, fix.point) <= STAY_RADIUS_METERS,
+  isHumanPowered: true,
   limit: STAY_LIMIT,
 });
 
-const OPEN_CONTEXT: Context = { check: () => true, limit: OPEN_LIMIT };
+const OPEN_CONTEXT: Context = { check: () => true, isHumanPowered: false, limit: OPEN_LIMIT };
 
-const removeSpikes = (fixes: Fix[], limits: number[]) => {
+const isOutAndBack = (previous: Fix, fix: Fix, following: Fix, context: Context) => {
+  const out = haversineMeters(previous.point, fix.point);
+  const back = haversineMeters(fix.point, following.point);
+  const direct = haversineMeters(previous.point, following.point);
+  if (
+    Math.min(out, back) <= SPIKE_MIN_METERS ||
+    out + back <= SPIKE_RATIO * direct + SPIKE_MIN_METERS
+  ) {
+    return false;
+  }
+  return (
+    !context.isHumanPowered ||
+    out + back > context.limit * Math.max(MIN_DURATION_MS, following.time - previous.time)
+  );
+};
+
+const removeSpikes = (fixes: Fix[], contexts: Context[]) => {
   let kept = fixes.map((_, index) => index);
   for (let pass = 0; pass < MAX_SPIKE_PASSES; pass += 1) {
     const next: number[] = [];
@@ -118,10 +162,12 @@ const removeSpikes = (fixes: Fix[], limits: number[]) => {
         next.push(index);
         continue;
       }
-      const limit = limits[index]!;
+      const context = contexts[index]!;
+      const { limit } = context;
       const isSpike =
-        !reachable(fixes[previous]!, fix, Math.max(limit, limits[previous]!)) &&
-        !reachable(fix, fixes[following]!, Math.max(limit, limits[following]!));
+        (!reachable(fixes[previous]!, fix, Math.max(limit, contexts[previous]!.limit)) &&
+          !reachable(fix, fixes[following]!, Math.max(limit, contexts[following]!.limit))) ||
+        isOutAndBack(fixes[previous]!, fix, fixes[following]!, context);
       if (!isSpike) {
         next.push(index);
       }
@@ -136,15 +182,15 @@ const removeSpikes = (fixes: Fix[], limits: number[]) => {
 
 const filterFixes = (fixes: Fix[], contextAt: (time: number) => Context) => {
   const candidates: Fix[] = [];
-  const limits: number[] = [];
+  const contexts: Context[] = [];
   for (const fix of fixes) {
     const context = contextAt(fix.time);
     if (context.check(fix)) {
       candidates.push(fix);
-      limits.push(context.limit);
+      contexts.push(context);
     }
   }
-  const kept = removeSpikes(candidates, limits);
+  const kept = removeSpikes(candidates, contexts);
   return candidates.filter((_, index) => kept.has(index));
 };
 
@@ -201,7 +247,7 @@ const correctActivityPath = (activity: Activity) => {
   ];
   const kept = removeSpikes(
     sequence,
-    sequence.map(() => context.limit),
+    sequence.map(() => context),
   );
   const path = sequence.filter((_, index) => kept.has(index)).slice(1, -1);
   return path.length === activity.path.length
@@ -220,7 +266,7 @@ export const correctEntries = (entries: TimelineEntry[]): TimelineEntry[] => {
     .filter((entry) => entry.kind === "activity")
     .toSorted((a, b) => a.start - b.start);
   const activities = originals.map((activity) =>
-    correctActivityPath(correctEndpoints(activity, visits)),
+    correctActivityPath(relabelImpossibleWalk(correctEndpoints(activity, visits))),
   );
   const contextAt = createContextLookup(activities, visits);
 
@@ -252,16 +298,19 @@ export const correctEntries = (entries: TimelineEntry[]): TimelineEntry[] => {
     const original = originals[index] ?? activity;
     const corrected = trackLength(activityTrack(activity, track).points);
     const rawLength = trackLength(activityTrack(original, rawTrack).points);
-    const limit = speedLimit(activity);
-    const isTooFast = activity.distanceMeters > limit * durationOf(activity.start, activity.end);
+    const duration = durationOf(activity.start, activity.end);
+    const direct = haversineMeters(activity.from, activity.to);
+    const { sustained } = ruleOf(activity.activityType);
+    const limit = sustained === undefined ? speedLimit(activity) : sustained * KMH;
+    const isTooFast = activity.distanceMeters > SLACK_METERS + limit * duration;
     const wasCorrected = activity !== original || corrected < rawLength;
     if (!isTooFast && !wasCorrected) {
       return activity;
     }
     const distanceMeters = Math.min(
       activity.distanceMeters,
-      Math.max(corrected, haversineMeters(activity.from, activity.to)),
-      limit * durationOf(activity.start, activity.end),
+      wasCorrected ? Math.max(corrected, direct) : Infinity,
+      Math.max(direct, SLACK_METERS + limit * duration),
     );
     return distanceMeters === activity.distanceMeters ? activity : { ...activity, distanceMeters };
   });
