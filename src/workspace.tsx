@@ -1,4 +1,4 @@
-import { use, useDeferredValue } from "react";
+import { use, useDeferredValue, useMemo } from "react";
 import type { ComponentProps } from "react";
 
 import { Alert, Button } from "@heroui/react";
@@ -21,6 +21,7 @@ import { PlacesPage } from "#/features/places/places-page";
 import { ReplayPage } from "#/features/replay/replay-page";
 import { parseRange } from "#/lib/date";
 import { setSearchParams, usePathname, useSearchParams } from "#/lib/router";
+import { correctEntries } from "#/lib/timeline/correct";
 
 import type { RestoredDataset } from "#/app";
 
@@ -47,6 +48,7 @@ export const Workspace = ({ dataset, storageError, onLoad, onClear }: Props) => 
   const [from = "", to = ""] = rangeKey.split("/");
   const range = { from, to };
   const data = source && from ? use(source.query(range)) : undefined;
+  const entries = useMemo(() => correctEntries(data?.entries ?? []), [data]);
   const page = PAGES.find((item) => item.path === pathname) ?? PAGES[0]!;
   const message =
     error ?? (source && from && !data ? "保存したデータを読み出せませんでした。" : storageError);
@@ -80,9 +82,9 @@ export const Workspace = ({ dataset, storageError, onLoad, onClear }: Props) => 
                 setSearchParams({ from: next.from, to: next.to });
               }}
             />
-            {page.path === "/" && <OverviewPage entries={data?.entries ?? []} />}
-            {page.path === "/places" && <PlacesPage entries={data?.entries ?? []} />}
-            {page.path === "/replay" && <ReplayPage key={rangeKey} entries={data?.entries ?? []} />}
+            {page.path === "/" && <OverviewPage entries={entries} />}
+            {page.path === "/places" && <PlacesPage entries={entries} />}
+            {page.path === "/replay" && <ReplayPage key={rangeKey} entries={entries} />}
             {page.path === "/export" && <ExportPage records={data?.records ?? []} range={range} />}
             <PageNav items={PAGES} activePath={page.path} />
           </>
