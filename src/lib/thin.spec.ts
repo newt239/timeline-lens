@@ -1,7 +1,15 @@
 import { expect, test } from "vite-plus/test";
 
 import { toWorld } from "#/lib/geo";
-import { cellSizeAt, clusterPoints, nearestEdge, prepareLines, thinLines } from "#/lib/thin";
+import {
+  cellSizeAt,
+  clusterPoints,
+  lineCellSize,
+  nearestEdge,
+  prepareLines,
+  thinLines,
+  thinSequence,
+} from "#/lib/thin";
 
 const WORLD = { maxX: 1, maxY: 1, minX: 0, minY: 0 };
 
@@ -87,4 +95,23 @@ test("押した位置に最も近い区間を選ぶ", () => {
 
   expect(nearestEdge(edges, x, y, 0.001)?.item.id).toBe("b");
   expect(nearestEdge(edges, x, y + 0.01, 0.001)).toBeUndefined();
+});
+
+test("時刻順に、先に通った区間と重なる部分だけを省き、ほかは残す", () => {
+  const along = (from: number, to: number) =>
+    Array.from({ length: 11 }, (_, index) => ({ lat: 35, lng: from + ((to - from) * index) / 10 }));
+  const [first, repeat, extended, elsewhere] = thinSequence(
+    [along(139.7, 139.71), along(139.7, 139.71), along(139.7, 139.72), along(139.8, 139.81)],
+    lineCellSize(15, 35),
+  );
+
+  expect(first).toHaveLength(1);
+  expect(first?.[0]?.[0]?.lng).toBeCloseTo(139.7, 6);
+  expect(first?.[0]?.at(-1)?.lng).toBeCloseTo(139.71, 6);
+  expect(repeat).toStrictEqual([]);
+  expect(extended).toHaveLength(1);
+  expect(extended?.[0]?.[0]?.lng).toBeCloseTo(139.71, 6);
+  expect(extended?.[0]?.at(-1)?.lng).toBeCloseTo(139.72, 6);
+  expect(elsewhere).toHaveLength(1);
+  expect(elsewhere?.[0]?.at(-1)?.lng).toBeCloseTo(139.81, 6);
 });

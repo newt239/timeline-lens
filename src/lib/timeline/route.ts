@@ -14,12 +14,9 @@ type RouteSegment = Track & {
 export type Route = {
   segments: RouteSegment[];
   segmentEnds: number[];
-  pointOffsets: number[];
   totalDistance: number;
   totalClock: number;
 };
-
-export type RouteWindow = { first: number; last: number };
 
 export type RoutePosition = {
   segmentIndex: number;
@@ -115,12 +112,7 @@ export const buildRoute = (entries: TimelineEntry[]): Route => {
     totalDistance = distances.at(-1) ?? totalDistance;
     totalClock = clocks.at(-1) ?? totalClock;
   }
-  const pointOffsets = [0];
-  for (const segment of segments) {
-    pointOffsets.push((pointOffsets.at(-1) ?? 0) + segment.points.length);
-  }
   return {
-    pointOffsets,
     segmentEnds: segments.map((segment) => segment.clocks.at(-1) ?? 0),
     segments,
     totalClock,
@@ -128,31 +120,15 @@ export const buildRoute = (entries: TimelineEntry[]): Route => {
   };
 };
 
-export const WINDOW_POINTS = 8000;
-const WINDOW_BUCKETS_BEHIND = 3;
-const WINDOW_BUCKETS_AHEAD = 1;
+const BASE_PLAYBACK_MS = 60_000;
+const DAY_MS = 86_400_000;
+const BASE_SPAN_DAYS = 31;
 
-const lastIndexAtOrBelow = (values: number[], target: number) =>
-  firstIndexAtOrAbove(values, target + 1) - 1;
-
-export const routeWindow = (
-  route: Route,
-  segmentIndex: number,
-  windowPoints = WINDOW_POINTS,
-): RouteWindow => {
-  const { pointOffsets, segments } = route;
-  const total = pointOffsets.at(-1) ?? 0;
-  if (total <= windowPoints) {
-    return { first: 0, last: segments.length - 1 };
-  }
-  const bucketPoints = windowPoints / (WINDOW_BUCKETS_BEHIND + WINDOW_BUCKETS_AHEAD + 1);
-  const bucket = Math.floor((pointOffsets[segmentIndex] ?? 0) / bucketPoints);
-  const fromPoint = (bucket - WINDOW_BUCKETS_BEHIND) * bucketPoints;
-  const toPoint = (bucket + WINDOW_BUCKETS_AHEAD + 1) * bucketPoints;
-  return {
-    first: Math.max(0, lastIndexAtOrBelow(pointOffsets, fromPoint)),
-    last: Math.min(segments.length - 1, firstIndexAtOrAbove(pointOffsets, toPoint) - 1),
-  };
+export const playbackDuration = (route: Route) => {
+  const first = route.segments[0]?.times[0] ?? 0;
+  const last = route.segments.at(-1)?.times.at(-1) ?? first;
+  const days = (last - first) / DAY_MS;
+  return BASE_PLAYBACK_MS * Math.max(1, Math.sqrt(days / BASE_SPAN_DAYS));
 };
 
 const lerp = (from: number, to: number, ratio: number) => from + (to - from) * ratio;

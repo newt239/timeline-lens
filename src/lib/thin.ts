@@ -49,6 +49,18 @@ export const cellSizeAt = (zoom: number, lat: number, cellPx: number, cellMeters
     cellMeters / (EARTH_CIRCUMFERENCE_METERS * Math.cos((lat * Math.PI) / 180)),
   );
 
+const LINE_CELL_PX = 3;
+const LINE_CELL_METERS = 20;
+
+export const lineCellSize = (zoom: number, lat: number) =>
+  cellSizeAt(zoom, lat, LINE_CELL_PX, LINE_CELL_METERS);
+
+const ROUTE_CELL_PX = 6;
+const ROUTE_CELL_METERS = 40;
+
+export const routeCellSize = (zoom: number, lat: number) =>
+  cellSizeAt(zoom, lat, ROUTE_CELL_PX, ROUTE_CELL_METERS);
+
 export const containsBounds = (outer: WorldBounds, inner: WorldBounds) =>
   outer.minX <= inner.minX &&
   inner.maxX <= outer.maxX &&
@@ -133,6 +145,44 @@ const addEdge = <T>(
   if (edge.group === line.group) {
     edge.item = line.item;
   }
+};
+
+type Vertex = { x: number; y: number; point: LatLng };
+
+const MAX_FILL_STEPS = 64;
+
+const fillBetween = (from: Vertex, to: Vertex, size: number): Vertex[] => {
+  const steps = Math.ceil(Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) / size);
+  if (steps <= 1 || steps > MAX_FILL_STEPS) {
+    return [to];
+  }
+  return Array.from({ length: steps }, (_, index) => {
+    if (index === steps - 1) {
+      return to;
+    }
+    const ratio = (index + 1) / steps;
+    return {
+      point: {
+        lat: from.point.lat + (to.point.lat - from.point.lat) * ratio,
+        lng: from.point.lng + (to.point.lng - from.point.lng) * ratio,
+      },
+      x: from.x + (to.x - from.x) * ratio,
+      y: from.y + (to.y - from.y) * ratio,
+    };
+  });
+};
+
+const createCells = (size: number) => {
+  const cells = new Map<number, Cell>();
+  return (vertex: Vertex): Cell => {
+    const key = cellKeyOf(vertex.x, vertex.y, size);
+    let cell = cells.get(key);
+    if (!cell) {
+      cell = { key, point: vertex.point, x: vertex.x, y: vertex.y };
+      cells.set(key, cell);
+    }
+    return cell;
+  };
 };
 
 export const thinLines = <T>(lines: PreparedLine<T>[], view: GridView): ThinEdge<T>[] => {
@@ -284,4 +334,66 @@ export const worldBoundsOf = (corners: LatLng[], padding: number): WorldBounds =
   const padX = (maxX - minX) * padding;
   const padY = (maxY - minY) * padding;
   return { maxX: maxX + padX, maxY: maxY + padY, minX: minX - padX, minY: minY - padY };
+};
+
+export const thinSequence = (lines: LatLng[][], cellSize: number): LatLng[][][] => {
+  const cellOf = createCells(cellSize);
+  const edges = new Map<number, Set<number>>();
+  const claim = (a: number, b: number) => {
+    const [low, high] = a < b ? [a, b] : [b, a];
+    let row = edges.get(low);
+    if (!row) {
+      row = new Set();
+      edges.set(low, row);
+    }
+    if (row.has(high)) {
+      return false;
+    }
+    row.add(high);
+    return true;
+  };
+  const vertexOf = (point: LatLng): Vertex => ({ point, ...toWorld(point) });
+  return lines.map((points) => {
+    const runs: LatLng[][] = [];
+    if (points.length === 0) {
+      return runs;
+    }
+    let run: LatLng[] | undefined;
+    let tail: LatLng | undefined;
+    const endRun = () => {
+      if (run && tail) {
+        run.push(tail);
+      }
+      run = undefined;
+      tail = undefined;
+    };
+    let last = vertexOf(points[0]!);
+    let previous = cellOf(last);
+    for (const point of points.slice(1)) {
+      const next = vertexOf(point);
+      for (const vertex of fillBetween(last, next, cellSize)) {
+        const current = cellOf(vertex);
+        if (current === previous) {
+          continue;
+        }
+        if (claim(previous.key, current.key)) {
+          if (!run) {
+            run = [previous.point];
+            runs.push(run);
+          }
+          tail = current.point;
+          if (vertex === next) {
+            run.push(tail);
+            tail = undefined;
+          }
+        } else {
+          endRun();
+        }
+        previous = current;
+      }
+      last = next;
+    }
+    endRun();
+    return runs;
+  });
 };

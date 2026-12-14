@@ -21,6 +21,7 @@ import {
   cellSizeAt,
   clusterPoints,
   containsBounds,
+  lineCellSize,
   nearestEdge,
   prepareLines,
   thinLines,
@@ -56,9 +57,7 @@ const VISIT_COLORS: Record<SemanticType, string> = {
   WORK: "#7048e8",
 };
 
-const LINE_CELL_PX = 3;
 const VISIT_CELL_PX = 18;
-const LINE_CELL_METERS = 20;
 const VIEW_PADDING = 0.5;
 const HIT_PX = 8;
 const TILE_SIZE = 256;
@@ -115,7 +114,7 @@ const viewOf = (map: LeafletMap): MapView => {
   const { lat } = map.getCenter();
   const bounds = viewBoundsOf(map, VIEW_PADDING);
   return {
-    lines: { bounds, cellSize: cellSizeAt(zoom, lat, LINE_CELL_PX, LINE_CELL_METERS) },
+    lines: { bounds, cellSize: lineCellSize(zoom, lat) },
     visits: { bounds, cellSize: cellSizeAt(zoom, lat, VISIT_CELL_PX) },
     zoom,
   };
