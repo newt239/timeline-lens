@@ -6,11 +6,19 @@ import { ActivityBreakdown } from "#/features/places/activity-breakdown";
 import { PeriodChart } from "#/features/places/period-chart";
 import { PeriodTable } from "#/features/places/period-table";
 import { TopPlaces } from "#/features/places/top-places";
-import { periodRange } from "#/lib/date";
+import { isWithinMonth, isWithinYear, periodRange } from "#/lib/date";
 import { setSearchParams, useSearchParams } from "#/lib/router";
-import { aggregateByPeriod, rankPlaces, summarize } from "#/lib/timeline/stats";
+import {
+  aggregateByPeriod,
+  aggregateDays,
+  rankDayPlaces,
+  rankPlaces,
+  summarize,
+  summarizeDays,
+} from "#/lib/timeline/stats";
 
-import type { Granularity } from "#/lib/date";
+import type { DateRange, Granularity } from "#/lib/date";
+import type { DayStats } from "#/lib/timeline/stats";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
 const GRANULARITIES: { id: Granularity; label: string }[] = [
@@ -19,17 +27,31 @@ const GRANULARITIES: { id: Granularity; label: string }[] = [
   { id: "month", label: "月" },
 ];
 
-export const PlacesPage = ({ entries }: { entries: TimelineEntry[] }) => {
+type Props = { entries?: TimelineEntry[]; days?: DayStats[]; range: DateRange };
+
+const NO_DAYS: DayStats[] = [];
+
+const defaultGranularity = (range: DateRange): Granularity =>
+  isWithinMonth(range) ? "day" : isWithinYear(range) ? "week" : "month";
+
+export const PlacesPage = ({ entries, days = NO_DAYS, range }: Props) => {
   const params = useSearchParams();
-  const granularity =
-    GRANULARITIES.find((item) => item.id === params.get("unit")) ?? GRANULARITIES[0]!;
+  const unit = params.get("unit") ?? defaultGranularity(range);
+  const granularity = GRANULARITIES.find((item) => item.id === unit) ?? GRANULARITIES[0]!;
   const metric = params.get("metric") === "stay" ? "stay" : "distance";
   const periods = useMemo(
-    () => aggregateByPeriod(entries, granularity.id),
-    [entries, granularity.id],
+    () =>
+      entries ? aggregateByPeriod(entries, granularity.id) : aggregateDays(days, granularity.id),
+    [entries, days, granularity.id],
   );
-  const total = useMemo(() => summarize(entries), [entries]);
-  const topPlaces = useMemo(() => rankPlaces(entries).slice(0, 5), [entries]);
+  const total = useMemo(
+    () => (entries ? summarize(entries) : summarizeDays(days)),
+    [entries, days],
+  );
+  const topPlaces = useMemo(
+    () => (entries ? rankPlaces(entries) : rankDayPlaces(days)).slice(0, 5),
+    [entries, days],
+  );
 
   return (
     <>
@@ -83,6 +105,7 @@ export const PlacesPage = ({ entries }: { entries: TimelineEntry[] }) => {
         <Card.Content className="flex flex-col gap-4">
           <PeriodChart periods={periods} granularity={granularity.id} metric={metric} />
           <PeriodTable
+            key={granularity.id}
             periods={periods}
             granularity={granularity.id}
             onSelect={(key) => {

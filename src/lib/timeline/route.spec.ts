@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 
 import { planCameraPath } from "#/lib/timeline/camera";
-import { buildRoute, planPace, positionAt } from "#/lib/timeline/route";
+import { buildRoute, planPace, playbackDuration, positionAt } from "#/lib/timeline/route";
 
 import type { TimelineEntry } from "#/lib/timeline/types";
 
@@ -131,4 +131,20 @@ test("移動距離の大きい区間ほど再生に時間をかけ、変化の�
   );
   expect(pace(0.2)).toBeGreaterThan(60_000);
   expect(pace(0.6)).toBeLessThan(100_000);
+});
+
+test("再生時間は1ヶ月までは1分で、範囲が長いほど長くする", () => {
+  const DAY = 86_400_000;
+  const span = (days: number) =>
+    buildRoute([
+      activity(0, 1000, [139, 139.1], "WALKING"),
+      activity(days * DAY, days * DAY + 1000, [139.1, 139.2], "WALKING"),
+    ]);
+
+  expect(playbackDuration(span(1))).toBe(60_000);
+  expect(playbackDuration(span(30))).toBe(60_000);
+  const year = playbackDuration(span(365));
+  const sevenYears = playbackDuration(span(365 * 7));
+  expect(year).toBeGreaterThan(60_000);
+  expect(sevenYears).toBeGreaterThan(year * 2);
 });

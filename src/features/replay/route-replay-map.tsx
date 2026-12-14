@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { latLng } from "leaflet";
-import { CircleMarker, MapContainer, Polyline } from "react-leaflet";
+import { CircleMarker, MapContainer, Pane, Polyline } from "react-leaflet";
 
 import { BaseTileLayer } from "#/components/base-tile-layer";
 import { FitMapSize } from "#/components/fit-map-size";
+import { lazyCanvas } from "#/features/replay/lazy-canvas";
+import { groupRuns, TraveledBlock } from "#/features/replay/traveled-block";
+import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor } from "#/lib/timeline/labels";
 
@@ -21,6 +24,7 @@ type Props = {
   clock: number;
   playbackMs: number;
   follow: boolean;
+  isThinned: boolean;
 };
 
 const moveCamera = (map: LeafletMap, { center, zoom }: Camera) => {
@@ -39,6 +43,14 @@ const toTuple = ({ lat, lng }: LatLng): LatLngTuple => [lat, lng];
 
 const NOT_TRAVELED: LatLngTuple[] = [];
 
+const BACKGROUND_PANE = { zIndex: 400 };
+const CASING_PANE = { zIndex: 405 };
+const TRAVELED_PANE = { zIndex: 410 };
+
+const BLOCK_SEGMENTS = 100;
+
+const CURRENT_PANE = { zIndex: 420 };
+
 const CASING_OPTIONS = { color: "#ffffff", interactive: false, opacity: 0.9, weight: 9 };
 
 const MARKER_OPTIONS = {
@@ -49,41 +61,142 @@ const MARKER_OPTIONS = {
   weight: 3,
 };
 
-export const RouteReplayMap = ({ route, pace, position, clock, playbackMs, follow }: Props) => {
+const groupByColor = (route: Route, first: number, last: number) => {
+  const groups = new Map<string, LatLngTuple[][]>();
+  for (let index = first; index <= last; index += 1) {
+    const segment = route.segments[index];
+    if (segment) {
+      const color = activityColor(segment.activityType);
+      const lines = groups.get(color) ?? [];
+      lines.push(segment.points.map(toTuple));
+      groups.set(color, lines);
+    }
+  }
+  return [...groups.entries()].map(([color, positions]) => ({ color, positions }));
+};
+
+const memoByColor = <T,>(create: (color: string) => T) => {
+  const cache = new Map<string, T>();
+  return (color: string) => {
+    const cached = cache.get(color);
+    if (cached) {
+      return cached;
+    }
+    const created = create(color);
+    cache.set(color, created);
+    return created;
+  };
+};
+
+const backgroundOptions = memoByColor((color) => ({
+  color,
+  interactive: false,
+  opacity: 0.3,
+  weight: 3,
+}));
+
+const traveledOptions = memoByColor(
+  (color) =>
+    ({
+      color,
+      interactive: false,
+      lineCap: "round",
+      lineJoin: "round",
+      opacity: 1,
+      weight: 5,
+    }) as const,
+);
+
+const thinnedRenderers = () => ({
+  background: lazyCanvas("replay-background"),
+  traveled: lazyCanvas("replay-traveled"),
+});
+
+export const RouteReplayMap = ({
+  route,
+  pace,
+  position,
+  clock,
+  playbackMs,
+  follow,
+  isThinned,
+}: Props) => {
   const [map, setMap] = useState<LeafletMap | null>(null);
-  const segments = useMemo(
+  const [zoom, setZoom] = useState<number>();
+  const segmentIndex = position?.segmentIndex ?? 0;
+
+  useEffect(() => {
+    if (!map) {
+      return;
+    }
+    const update = () => {
+      setZoom(map.getZoom());
+    };
+    update();
+    map.on("zoomend", update);
+    return () => {
+      map.off("zoomend", update);
+    };
+  }, [map]);
+
+  const renderers = useMemo(() => (isThinned ? thinnedRenderers() : undefined), [isThinned]);
+  const colors = useMemo(
+    () => route.segments.map((segment) => activityColor(segment.activityType)),
+    [route],
+  );
+  const runs = useMemo(() => {
+    const lat = route.segments[0]?.points[0]?.lat ?? 0;
+    return isThinned && zoom !== undefined
+      ? thinSequence(
+          route.segments.map((segment) => segment.points),
+          routeCellSize(zoom, lat),
+        )
+      : undefined;
+  }, [route, isThinned, zoom]);
+
+  const bounds = useMemo(
     () =>
-      route.segments.map((segment) => {
-        const color = activityColor(segment.activityType);
-        return {
-          background: { color, interactive: false, opacity: 0.3, weight: 3 },
-          key: segment.clocks[0] ?? 0,
-          latLngs: segment.points.map(toTuple),
-          traveled: {
-            color,
-            interactive: false,
-            lineCap: "round",
-            lineJoin: "round",
-            opacity: 1,
-            weight: 5,
-          } as const,
-        };
-      }),
+      route.segments.flatMap((segment) =>
+        segment.points.length > 0
+          ? [toTuple(segment.points[0]!), toTuple(segment.points.at(-1)!)]
+          : [],
+      ),
     [route],
   );
 
-  const bounds = useMemo(() => segments.flatMap((segment) => segment.latLngs), [segments]);
-
-  const traveled = segments.map((segment, index) => ({
-    key: segment.key,
-    options: segment.traveled,
-    positions:
-      !position || index > position.segmentIndex
-        ? NOT_TRAVELED
-        : index < position.segmentIndex
-          ? segment.latLngs
-          : [...segment.latLngs.slice(0, position.pointIndex + 1), toTuple(position.point)],
-  }));
+  const background = useMemo(
+    () =>
+      isThinned
+        ? groupRuns(runs ?? [], colors, 0, runs?.length ?? 0).map(({ color, positions }) => ({
+            color,
+            key: color,
+            positions,
+          }))
+        : route.segments.map((segment, index) => ({
+            color: colors[index] ?? "",
+            key: String(index),
+            positions: [segment.points.map(toTuple)],
+          })),
+    [route, isThinned, runs, colors],
+  );
+  const completedEnd = position ? segmentIndex : 0;
+  const blocks = runs
+    ? Array.from({ length: Math.ceil(completedEnd / BLOCK_SEGMENTS) }, (_, block) => ({
+        end: Math.min(completedEnd, (block + 1) * BLOCK_SEGMENTS),
+        start: block * BLOCK_SEGMENTS,
+      }))
+    : [];
+  const completed = useMemo(
+    () => (isThinned ? [] : groupByColor(route, 0, completedEnd - 1)),
+    [route, isThinned, completedEnd],
+  );
+  const current = route.segments[segmentIndex];
+  const currentPositions =
+    position && current
+      ? [...current.points.slice(0, position.pointIndex + 1).map(toTuple), toTuple(position.point)]
+      : NOT_TRAVELED;
+  const currentColor = activityColor(current?.activityType ?? "UNKNOWN");
+  const casing = useMemo(() => completed.flatMap(({ positions }) => positions), [completed]);
 
   const viewportPx = map ? Math.min(map.getSize().x, map.getSize().y) : 0;
   const cameraPath = useMemo(
@@ -103,26 +216,53 @@ export const RouteReplayMap = ({ route, pace, position, clock, playbackMs, follo
 
   return (
     <MapContainer
+      key={isThinned ? "thinned" : "detailed"}
       ref={setMap}
       className="size-full"
       bounds={bounds}
       boundsOptions={{ maxZoom: 15, padding: [32, 32] }}
+      preferCanvas
       zoomControl={false}
     >
       <BaseTileLayer />
       <FitMapSize />
-      {segments.map((segment) => (
-        <Polyline key={segment.key} positions={segment.latLngs} pathOptions={segment.background} />
-      ))}
-      {traveled.map(({ key, positions }) => (
-        <Polyline key={key} positions={positions} pathOptions={CASING_OPTIONS} />
-      ))}
-      {traveled.map(({ key, options, positions }) => (
-        <Polyline key={key} positions={positions} pathOptions={options} />
-      ))}
-      {position && (
-        <CircleMarker center={toTuple(position.point)} radius={8} pathOptions={MARKER_OPTIONS} />
-      )}
+      <Pane name="replay-background" style={BACKGROUND_PANE}>
+        {background.map(({ color, key, positions }) => (
+          <Polyline
+            key={key}
+            positions={positions}
+            pathOptions={backgroundOptions(color)}
+            renderer={renderers?.background}
+          />
+        ))}
+      </Pane>
+      <Pane name="replay-casing" style={CASING_PANE}>
+        <Polyline positions={casing} pathOptions={CASING_OPTIONS} />
+      </Pane>
+      <Pane name="replay-traveled" style={TRAVELED_PANE}>
+        {completed.map(({ color, positions }) => (
+          <Polyline key={color} positions={positions} pathOptions={traveledOptions(color)} />
+        ))}
+        {runs &&
+          blocks.map(({ start, end }) => (
+            <TraveledBlock
+              key={start}
+              runs={runs}
+              colors={colors}
+              start={start}
+              end={end}
+              optionsOf={traveledOptions}
+              renderer={renderers?.traveled}
+            />
+          ))}
+      </Pane>
+      <Pane name="replay-current" style={CURRENT_PANE}>
+        <Polyline positions={currentPositions} pathOptions={CASING_OPTIONS} />
+        <Polyline positions={currentPositions} pathOptions={traveledOptions(currentColor)} />
+        {position && (
+          <CircleMarker center={toTuple(position.point)} radius={8} pathOptions={MARKER_OPTIONS} />
+        )}
+      </Pane>
     </MapContainer>
   );
 };

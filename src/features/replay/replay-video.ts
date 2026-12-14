@@ -1,10 +1,11 @@
 import { formatDate, formatDistance, formatTime } from "#/lib/date";
 import { toWorld } from "#/lib/geo";
+import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor, activityLabel } from "#/lib/timeline/labels";
 import { planPace, positionAt } from "#/lib/timeline/route";
 
-import type { WorldPoint } from "#/lib/geo";
+import type { LatLng, WorldPoint } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
 import type { Route, RoutePosition } from "#/lib/timeline/route";
 
@@ -23,6 +24,7 @@ type Size = { width: number; height: number };
 
 type VideoOptions = {
   route: Route;
+  isThinned: boolean;
   playbackMs: number;
   aspect: VideoAspect;
   onProgress: (progress: VideoProgress) => void;
@@ -43,17 +45,34 @@ type View = { centerX: number; centerY: number; scale: number };
 
 type Frame = { camera: Camera; position: RoutePosition; tileZoom: number };
 
+const project = (points: LatLng[], color: string): ProjectedSegment => {
+  const xs = new Float64Array(points.length);
+  const ys = new Float64Array(points.length);
+  for (const [index, point] of points.entries()) {
+    const world = toWorld(point);
+    xs[index] = world.x;
+    ys[index] = world.y;
+  }
+  return { color, xs, ys };
+};
+
 const projectSegments = (route: Route): ProjectedSegment[] =>
-  route.segments.map((segment) => {
-    const xs = new Float64Array(segment.points.length);
-    const ys = new Float64Array(segment.points.length);
-    for (const [index, point] of segment.points.entries()) {
-      const world = toWorld(point);
-      xs[index] = world.x;
-      ys[index] = world.y;
-    }
-    return { color: activityColor(segment.activityType), xs, ys };
-  });
+  route.segments.map((segment) => project(segment.points, activityColor(segment.activityType)));
+
+const projectStrokes = (
+  route: Route,
+  segments: ProjectedSegment[],
+  zoom: number | undefined,
+): ProjectedSegment[][] => {
+  if (zoom === undefined) {
+    return segments.map((segment) => [segment]);
+  }
+  const lat = route.segments[0]?.points[0]?.lat ?? 0;
+  return thinSequence(
+    route.segments.map((segment) => segment.points),
+    routeCellSize(zoom, lat),
+  ).map((runs, index) => runs.map((run) => project(run, segments[index]?.color ?? "")));
+};
 
 const viewOf = ({ center, zoom }: Camera): View => {
   const world = toWorld(center);
@@ -221,6 +240,7 @@ const drawFrame = (
   context: CanvasRenderingContext2D,
   size: Size,
   segments: ProjectedSegment[],
+  strokes: ProjectedSegment[][],
   frame: Frame,
   tiles: Map<string, HTMLImageElement>,
 ) => {
@@ -238,19 +258,21 @@ const drawFrame = (
   context.lineJoin = "round";
   context.globalAlpha = 0.3;
   context.lineWidth = 4;
-  for (const segment of segments) {
-    context.strokeStyle = segment.color;
-    tracePath(context, size, view, segment, segment.xs.length);
+  for (const stroke of strokes.flat()) {
+    context.strokeStyle = stroke.color;
+    tracePath(context, size, view, stroke, stroke.xs.length);
     context.stroke();
   }
   context.globalAlpha = 1;
 
   const tip = toWorld(position.point);
-  for (const [index, segment] of segments.entries()) {
-    if (index > position.segmentIndex) {
-      break;
-    }
-    const isCurrent = index === position.segmentIndex;
+  const current = segments[position.segmentIndex];
+  const traveled = [
+    ...strokes.slice(0, position.segmentIndex).flat(),
+    ...(current ? [current] : []),
+  ];
+  for (const segment of traveled) {
+    const isCurrent = segment === current;
     tracePath(
       context,
       size,
@@ -317,6 +339,7 @@ const yieldToBrowser = async () =>
 
 export const recordReplayVideo = async ({
   route,
+  isThinned,
   playbackMs,
   aspect,
   onProgress,
@@ -359,11 +382,12 @@ export const recordReplayVideo = async ({
   const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: FPS });
   const segments = projectSegments(route);
+  const strokes = projectStrokes(route, segments, isThinned ? frames[0]?.camera.zoom : undefined);
   try {
     await output.start();
     let yieldedAt = performance.now();
     for (const [index, frame] of frames.entries()) {
-      drawFrame(context, size, segments, frame, tiles);
+      drawFrame(context, size, segments, strokes, frame, tiles);
       await source.add(index / FPS, 1 / FPS);
       if (performance.now() - yieldedAt > 50) {
         onProgress({ phase: "record", ratio: (index + 1) / frames.length });

@@ -13,6 +13,7 @@ type RouteSegment = Track & {
 
 export type Route = {
   segments: RouteSegment[];
+  segmentEnds: number[];
   totalDistance: number;
   totalClock: number;
 };
@@ -111,15 +112,30 @@ export const buildRoute = (entries: TimelineEntry[]): Route => {
     totalDistance = distances.at(-1) ?? totalDistance;
     totalClock = clocks.at(-1) ?? totalClock;
   }
-  return { segments, totalClock, totalDistance };
+  return {
+    segmentEnds: segments.map((segment) => segment.clocks.at(-1) ?? 0),
+    segments,
+    totalClock,
+    totalDistance,
+  };
+};
+
+const BASE_PLAYBACK_MS = 60_000;
+const DAY_MS = 86_400_000;
+const BASE_SPAN_DAYS = 31;
+
+export const playbackDuration = (route: Route) => {
+  const first = route.segments[0]?.times[0] ?? 0;
+  const last = route.segments.at(-1)?.times.at(-1) ?? first;
+  const days = (last - first) / DAY_MS;
+  return BASE_PLAYBACK_MS * Math.max(1, Math.sqrt(days / BASE_SPAN_DAYS));
 };
 
 const lerp = (from: number, to: number, ratio: number) => from + (to - from) * ratio;
 
 export const positionAt = (route: Route, clock: number): RoutePosition | undefined => {
   const { segments } = route;
-  const found = segments.findIndex((segment) => (segment.clocks.at(-1) ?? 0) >= clock);
-  const segmentIndex = found === -1 ? segments.length - 1 : found;
+  const segmentIndex = Math.min(segments.length - 1, firstIndexAtOrAbove(route.segmentEnds, clock));
   const segment = segments[segmentIndex];
   if (!segment) {
     return undefined;

@@ -26,12 +26,12 @@ import { formatDate, formatTime, toDateKey } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
 import { activityLabel } from "#/lib/timeline/labels";
-import { buildRoute, planPace, positionAt } from "#/lib/timeline/route";
+import { buildRoute, planPace, playbackDuration, positionAt } from "#/lib/timeline/route";
 
 import type { VideoAspect, VideoProgress } from "#/features/replay/replay-video";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
-const BASE_DURATION_MS = 60_000;
+const SLIDER_STEPS = 10_000;
 
 const SPEEDS = ["0.5", "1", "2", "4"];
 
@@ -40,8 +40,11 @@ const ASPECTS = Object.keys(VIDEO_ASPECTS) as VideoAspect[];
 const isAspect = (value: string | null): value is VideoAspect =>
   ASPECTS.some((aspect) => aspect === value);
 
-export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
+type Props = { entries: TimelineEntry[]; isDetailed: boolean };
+
+export const ReplayPage = ({ entries, isDetailed }: Props) => {
   const route = useMemo(() => buildRoute(entries), [entries]);
+  const baseDurationMs = useMemo(() => playbackDuration(route), [route]);
   const pace = useMemo(() => planPace(route), [route]);
   const params = useSearchParams();
   const speedParam = params.get("speed") ?? "1";
@@ -50,7 +53,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
   const follow = params.get("follow") !== "off";
   const aspectParam = params.get("aspect");
   const aspect = isAspect(aspectParam) ? aspectParam : "16:9";
-  const playbackMs = BASE_DURATION_MS / speed;
+  const playbackMs = baseDurationMs / speed;
   const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [videoProgress, setVideoProgress] = useState<VideoProgress>();
@@ -63,6 +66,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
     try {
       const blob = await recordReplayVideo({
         aspect,
+        isThinned: !isDetailed,
         onProgress: setVideoProgress,
         playbackMs,
         route,
@@ -86,7 +90,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
       const delta = now - last;
       last = now;
       setProgress((current) => {
-        const next = Math.min(1, current + (delta * speed) / BASE_DURATION_MS);
+        const next = Math.min(1, current + delta / playbackMs);
         if (next >= 1) {
           setIsPlaying(false);
         }
@@ -98,7 +102,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [isPlaying, speed]);
+  }, [isPlaying, playbackMs]);
 
   const clock = pace(progress);
   const position = positionAt(route, clock);
@@ -132,6 +136,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
           clock={clock}
           playbackMs={playbackMs}
           follow={follow}
+          isThinned={!isDetailed}
         />
         {position && (
           <div className="pointer-events-none absolute top-3 left-3 z-[1000] flex flex-col gap-0.5 rounded-2xl bg-background/60 px-3 py-2 backdrop-blur-sm">
@@ -177,10 +182,10 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
             aria-label="再生位置"
             className="min-w-0 flex-1 px-2"
             minValue={0}
-            maxValue={1000}
-            value={Math.round(progress * 1000)}
+            maxValue={SLIDER_STEPS}
+            value={Math.round(progress * SLIDER_STEPS)}
             onChange={(value) => {
-              setProgress((Array.isArray(value) ? (value[0] ?? 0) : value) / 1000);
+              setProgress((Array.isArray(value) ? (value[0] ?? 0) : value) / SLIDER_STEPS);
             }}
           >
             <Slider.Track>

@@ -1,10 +1,12 @@
+import { prepareDataset } from "#/lib/timeline/dataset";
 import { createTimelineExtractor } from "#/lib/timeline/parse";
+import { saveDataset } from "#/lib/timeline/storage";
 
-import type { StoredDataset } from "#/lib/timeline/storage";
+import type { ParsedDataset, PreparedDataset } from "#/lib/timeline/dataset";
 import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
 
 export type LoadProgress = {
-  phase: "read" | "parse";
+  phase: "read" | "parse" | "save";
   fileIndex: number;
   fileCount: number;
   loadedBytes: number;
@@ -50,7 +52,7 @@ export const toErrorMessage = (error: unknown) =>
 export const readTimelineFiles = async (
   files: File[],
   onProgress: (progress: LoadProgress) => void,
-): Promise<StoredDataset> => {
+): Promise<ParsedDataset> => {
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
   const unique = new Map<string, TimelineEntry>();
   let records: RawRecord[] = [];
@@ -105,4 +107,32 @@ export const readTimelineFiles = async (
     entries: [...unique.values()].toSorted((a, b) => a.start - b.start || a.end - b.end),
     records,
   };
+};
+
+export type ImportResult = { entryCount: number; unsaved?: PreparedDataset };
+
+export const importTimelineFiles = async (
+  files: File[],
+  onProgress: (progress: LoadProgress) => void,
+): Promise<ImportResult> => {
+  const parsed = await readTimelineFiles(files, onProgress);
+  const entryCount = parsed.entries.length;
+  if (entryCount === 0) {
+    return { entryCount };
+  }
+  const prepared = prepareDataset(parsed);
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  onProgress({
+    fileCount: files.length,
+    fileIndex: files.length - 1,
+    loadedBytes: totalBytes,
+    phase: "save",
+    totalBytes,
+  });
+  try {
+    await saveDataset(prepared);
+    return { entryCount };
+  } catch {
+    return { entryCount, unsaved: prepared };
+  }
 };

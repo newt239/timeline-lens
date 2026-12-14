@@ -43,8 +43,10 @@ test("ページを切り替えても期間とデータを共有する", async ()
   expect(await screen.findByRole("button", { name: "再生" })).toBeInTheDocument();
   expect(screen.getByRole("slider", { name: "再生位置" })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("link", { name: "出力" }));
-  expect(screen.getByText("AI に渡す")).toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("link", { name: "出力" }));
+  });
+  expect(await screen.findByText("AI に渡す")).toBeInTheDocument();
 
   const preview = screen.getByLabelText<HTMLTextAreaElement>("出力のプレビュー");
   expect(preview.value.startsWith('{"semanticSegments":[')).toBe(true);

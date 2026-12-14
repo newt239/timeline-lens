@@ -4,16 +4,16 @@ import { expect, test, vi } from "vite-plus/test";
 
 import { App } from "#/app";
 import { createSampleTimeline } from "#/features/loader/sample";
+import { prepareDataset } from "#/lib/timeline/dataset";
 import { createTimelineExtractor } from "#/lib/timeline/parse";
-import { loadStoredSource, saveDataset } from "#/lib/timeline/storage";
+import { loadStoredSource, migrateStoredDataset, saveDataset } from "#/lib/timeline/storage";
 
 vi.mock("#/features/overview/timeline-map", () => ({ TimelineMap: () => null }));
 
 test("保存したデータをリロード後に復元し、消去ボタンで消せる", async () => {
   const extractor = createTimelineExtractor();
   extractor.write(JSON.stringify(createSampleTimeline()));
-  const { entries, records } = extractor.end();
-  await saveDataset({ entries, records });
+  await saveDataset(prepareDataset(extractor.end()));
 
   await act(async () => {
     render(<App />);
@@ -28,6 +28,6 @@ test("保存したデータをリロード後に復元し、消去ボタンで�
 
   expect(await screen.findByRole("button", { name: "サンプルで試す" })).toBeInTheDocument();
   await waitFor(async () => {
-    expect(await loadStoredSource()).toBeUndefined();
+    expect(await loadStoredSource(migrateStoredDataset)).toBeUndefined();
   });
 });

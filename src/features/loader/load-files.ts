@@ -1,12 +1,11 @@
-import { readTimelineFiles } from "#/features/loader/read-files";
+import { importTimelineFiles } from "#/features/loader/read-files";
 
-import type { LoadProgress } from "#/features/loader/read-files";
-import type { StoredDataset } from "#/lib/timeline/storage";
+import type { ImportResult, LoadProgress } from "#/features/loader/read-files";
 
 export type WorkerResponse =
   | { type: "ready" }
   | ({ type: "progress" } & LoadProgress)
-  | ({ type: "done" } & StoredDataset)
+  | ({ type: "done" } & ImportResult)
   | { type: "error"; message: string };
 
 class WorkerUnavailableError extends Error {
@@ -18,11 +17,12 @@ const loadInWorker = async (
   files: File[],
   onProgress: (progress: LoadProgress) => void,
 ) =>
-  new Promise<StoredDataset>((resolve, reject) => {
+  new Promise<ImportResult>((resolve, reject) => {
     let ready = false;
     let lastActivityAt = Date.now();
+    let isReading = true;
     const watchdog = setInterval(() => {
-      if (Date.now() - lastActivityAt > 30_000) {
+      if (isReading && Date.now() - lastActivityAt > 30_000) {
         settle(
           new Error(
             "読み込みが進まなくなりました。ファイルを端末に保存してから選び直してください。",
@@ -30,7 +30,7 @@ const loadInWorker = async (
         );
       }
     }, 1000);
-    const settle = (result: StoredDataset | Error) => {
+    const settle = (result: ImportResult | Error) => {
       clearInterval(watchdog);
       if (result instanceof Error) {
         reject(result);
@@ -45,9 +45,10 @@ const loadInWorker = async (
         ready = true;
         worker.postMessage({ files });
       } else if (message.type === "progress") {
+        isReading = message.phase === "read";
         onProgress(message);
       } else if (message.type === "done") {
-        settle({ entries: message.entries, records: message.records });
+        settle({ entryCount: message.entryCount, unsaved: message.unsaved });
       } else {
         settle(new Error(message.message));
       }
@@ -73,13 +74,13 @@ export const loadTimelineFiles = async (
   try {
     worker = new Worker(new URL("parse.worker.ts", import.meta.url), { type: "module" });
   } catch {
-    return readTimelineFiles(files, onProgress);
+    return importTimelineFiles(files, onProgress);
   }
   try {
     return await loadInWorker(worker, files, onProgress);
   } catch (error) {
     if (error instanceof WorkerUnavailableError) {
-      return readTimelineFiles(files, onProgress);
+      return importTimelineFiles(files, onProgress);
     }
     throw error;
   } finally {

@@ -1,17 +1,30 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Alert, Button, Card, Disclosure, Label, ProgressBar } from "@heroui/react";
 import { FlaskIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 
 import { loadTimelineFiles } from "#/features/loader/load-files";
 import { createSampleTimeline } from "#/features/loader/sample";
+import { prepareDataset } from "#/lib/timeline/dataset";
 import { createTimelineExtractor } from "#/lib/timeline/parse";
 
 import type { LoadProgress } from "#/features/loader/read-files";
-import type { StoredDataset } from "#/lib/timeline/storage";
+import type { PreparedDataset } from "#/lib/timeline/dataset";
+
+type LoadedDataset = { kind: "stored" } | { kind: "unsaved" | "sample"; dataset: PreparedDataset };
 
 type Props = {
-  onLoad: (dataset: StoredDataset, source: "file" | "sample") => void;
+  onLoad: (loaded: LoadedDataset) => void;
+};
+
+const PHASE_LABELS: Record<LoadProgress["phase"], string> = {
+  parse: "集計中",
+  read: "読み込み中",
+  save: "端末に保存中",
+};
+
+const preventUnload = (event: BeforeUnloadEvent) => {
+  event.preventDefault();
 };
 
 export const FileLoader = ({ onLoad }: Props) => {
@@ -19,6 +32,17 @@ export const FileLoader = ({ onLoad }: Props) => {
   const [error, setError] = useState<string>();
   const [progress, setProgress] = useState<LoadProgress>();
   const [isDragging, setIsDragging] = useState(false);
+
+  const isLoading = progress !== undefined;
+  useEffect(() => {
+    if (!isLoading) {
+      return;
+    }
+    window.addEventListener("beforeunload", preventUnload);
+    return () => {
+      window.removeEventListener("beforeunload", preventUnload);
+    };
+  }, [isLoading]);
 
   const loadFiles = async (files: File[]) => {
     if (progress) {
@@ -39,13 +63,13 @@ export const FileLoader = ({ onLoad }: Props) => {
       totalBytes: files.reduce((sum, file) => sum + file.size, 0),
     });
     try {
-      const dataset = await loadTimelineFiles(files, setProgress);
-      if (dataset.entries.length === 0) {
+      const result = await loadTimelineFiles(files, setProgress);
+      if (result.entryCount === 0) {
         setError("滞在・移動の記録が見つかりませんでした。");
         setProgress(undefined);
         return;
       }
-      onLoad(dataset, "file");
+      onLoad(result.unsaved ? { dataset: result.unsaved, kind: "unsaved" } : { kind: "stored" });
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : String(error_));
       setProgress(undefined);
@@ -54,7 +78,7 @@ export const FileLoader = ({ onLoad }: Props) => {
 
   const progressLabel =
     progress &&
-    `${progress.phase === "read" ? "読み込み中" : "集計中"}${progress.fileCount > 1 ? ` (${progress.fileIndex + 1}/${progress.fileCount})` : ""}`;
+    `${PHASE_LABELS[progress.phase]}${progress.fileCount > 1 ? ` (${progress.fileIndex + 1}/${progress.fileCount})` : ""}`;
 
   return (
     <section className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 py-12 sm:py-20">
@@ -145,7 +169,7 @@ export const FileLoader = ({ onLoad }: Props) => {
             onPress={() => {
               const extractor = createTimelineExtractor();
               extractor.write(JSON.stringify(createSampleTimeline()));
-              onLoad(extractor.end(), "sample");
+              onLoad({ dataset: prepareDataset(extractor.end()), kind: "sample" });
             }}
           >
             <FlaskIcon aria-hidden weight="bold" />

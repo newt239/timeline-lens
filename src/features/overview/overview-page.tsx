@@ -11,7 +11,9 @@ import { summarize } from "#/lib/timeline/stats";
 
 import type { TimelineEntry } from "#/lib/timeline/types";
 
-export const OverviewPage = ({ entries }: { entries: TimelineEntry[] }) => {
+type Props = { entries: TimelineEntry[]; isDetailed: boolean };
+
+export const OverviewPage = ({ entries, isDetailed }: Props) => {
   const total = useMemo(() => summarize(entries), [entries]);
   const layersParam = useSearchParams().get("layers");
   const layers = new Set(layersParam === null ? ["visits", "activities"] : layersParam.split(","));
@@ -21,6 +23,7 @@ export const OverviewPage = ({ entries }: { entries: TimelineEntry[] }) => {
       <MapCard label="地図">
         <TimelineMap
           entries={entries}
+          isDetailed={isDetailed}
           showActivities={layers.has("activities")}
           showPaths={layers.has("paths")}
           showVisits={layers.has("visits")}
