@@ -2,7 +2,7 @@ import { formatDate, formatDistance, formatTime } from "#/lib/date";
 import { toWorld } from "#/lib/geo";
 import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor, activityLabel } from "#/lib/timeline/labels";
-import { planPace, positionAt } from "#/lib/timeline/route";
+import { planPace, positionAt, routeWindow } from "#/lib/timeline/route";
 
 import type { WorldPoint } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
@@ -220,6 +220,7 @@ const tracePath = (
 const drawFrame = (
   context: CanvasRenderingContext2D,
   size: Size,
+  route: Route,
   segments: ProjectedSegment[],
   frame: Frame,
   tiles: Map<string, HTMLImageElement>,
@@ -238,17 +239,22 @@ const drawFrame = (
   context.lineJoin = "round";
   context.globalAlpha = 0.3;
   context.lineWidth = 4;
-  for (const segment of segments) {
-    context.strokeStyle = segment.color;
-    tracePath(context, size, view, segment, segment.xs.length);
-    context.stroke();
+  const { first, last } = routeWindow(route, position.segmentIndex);
+  for (let index = first; index <= last; index += 1) {
+    const segment = segments[index];
+    if (segment) {
+      context.strokeStyle = segment.color;
+      tracePath(context, size, view, segment, segment.xs.length);
+      context.stroke();
+    }
   }
   context.globalAlpha = 1;
 
   const tip = toWorld(position.point);
-  for (const [index, segment] of segments.entries()) {
-    if (index > position.segmentIndex) {
-      break;
+  for (let index = first; index <= position.segmentIndex; index += 1) {
+    const segment = segments[index];
+    if (!segment) {
+      continue;
     }
     const isCurrent = index === position.segmentIndex;
     tracePath(
@@ -363,7 +369,7 @@ export const recordReplayVideo = async ({
     await output.start();
     let yieldedAt = performance.now();
     for (const [index, frame] of frames.entries()) {
-      drawFrame(context, size, segments, frame, tiles);
+      drawFrame(context, size, route, segments, frame, tiles);
       await source.add(index / FPS, 1 / FPS);
       if (performance.now() - yieldedAt > 50) {
         onProgress({ phase: "record", ratio: (index + 1) / frames.length });

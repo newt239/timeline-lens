@@ -13,9 +13,13 @@ type RouteSegment = Track & {
 
 export type Route = {
   segments: RouteSegment[];
+  segmentEnds: number[];
+  pointOffsets: number[];
   totalDistance: number;
   totalClock: number;
 };
+
+export type RouteWindow = { first: number; last: number };
 
 export type RoutePosition = {
   segmentIndex: number;
@@ -111,15 +115,47 @@ export const buildRoute = (entries: TimelineEntry[]): Route => {
     totalDistance = distances.at(-1) ?? totalDistance;
     totalClock = clocks.at(-1) ?? totalClock;
   }
-  return { segments, totalClock, totalDistance };
+  const pointOffsets = [0];
+  for (const segment of segments) {
+    pointOffsets.push((pointOffsets.at(-1) ?? 0) + segment.points.length);
+  }
+  return {
+    pointOffsets,
+    segmentEnds: segments.map((segment) => segment.clocks.at(-1) ?? 0),
+    segments,
+    totalClock,
+    totalDistance,
+  };
+};
+
+const WINDOW_POINTS = 8000;
+const WINDOW_BUCKETS_BEHIND = 3;
+const WINDOW_BUCKETS_AHEAD = 1;
+const WINDOW_BUCKET_POINTS = WINDOW_POINTS / (WINDOW_BUCKETS_BEHIND + WINDOW_BUCKETS_AHEAD + 1);
+
+const lastIndexAtOrBelow = (values: number[], target: number) =>
+  firstIndexAtOrAbove(values, target + 1) - 1;
+
+export const routeWindow = (route: Route, segmentIndex: number): RouteWindow => {
+  const { pointOffsets, segments } = route;
+  const total = pointOffsets.at(-1) ?? 0;
+  if (total <= WINDOW_POINTS) {
+    return { first: 0, last: segments.length - 1 };
+  }
+  const bucket = Math.floor((pointOffsets[segmentIndex] ?? 0) / WINDOW_BUCKET_POINTS);
+  const fromPoint = (bucket - WINDOW_BUCKETS_BEHIND) * WINDOW_BUCKET_POINTS;
+  const toPoint = (bucket + WINDOW_BUCKETS_AHEAD + 1) * WINDOW_BUCKET_POINTS;
+  return {
+    first: Math.max(0, lastIndexAtOrBelow(pointOffsets, fromPoint)),
+    last: Math.min(segments.length - 1, firstIndexAtOrAbove(pointOffsets, toPoint) - 1),
+  };
 };
 
 const lerp = (from: number, to: number, ratio: number) => from + (to - from) * ratio;
 
 export const positionAt = (route: Route, clock: number): RoutePosition | undefined => {
   const { segments } = route;
-  const found = segments.findIndex((segment) => (segment.clocks.at(-1) ?? 0) >= clock);
-  const segmentIndex = found === -1 ? segments.length - 1 : found;
+  const segmentIndex = Math.min(segments.length - 1, firstIndexAtOrAbove(route.segmentEnds, clock));
   const segment = segments[segmentIndex];
   if (!segment) {
     return undefined;

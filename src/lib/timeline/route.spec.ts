@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 
 import { planCameraPath } from "#/lib/timeline/camera";
-import { buildRoute, planPace, positionAt } from "#/lib/timeline/route";
+import { buildRoute, planPace, positionAt, routeWindow } from "#/lib/timeline/route";
 
 import type { TimelineEntry } from "#/lib/timeline/types";
 
@@ -131,4 +131,29 @@ test("移動距離の大きい区間ほど再生に時間をかけ、変化の�
   );
   expect(pace(0.2)).toBeGreaterThan(60_000);
   expect(pace(0.6)).toBeLessThan(100_000);
+});
+
+test("点の多い経路は再生位置の前後だけを表示の範囲にする", () => {
+  const entries = Array.from({ length: 100 }, (_, index) =>
+    activity(
+      index * 10_000,
+      index * 10_000 + 5000,
+      Array.from({ length: 1000 }, (__, point) => 139 + point / 10_000),
+      "WALKING",
+    ),
+  );
+  const route = buildRoute(entries);
+
+  const start = routeWindow(route, 0);
+  expect(start.first).toBe(0);
+  expect(start.last).toBeLessThan(10);
+
+  const middle = routeWindow(route, 50);
+  expect(middle.first).toBeLessThan(50);
+  expect(middle.first).toBeGreaterThan(30);
+  expect(middle.last).toBeGreaterThanOrEqual(50);
+  expect(middle.last).toBeLessThan(60);
+
+  const small = buildRoute(entries.slice(0, 3));
+  expect(routeWindow(small, 1)).toStrictEqual({ first: 0, last: 2 });
 });
