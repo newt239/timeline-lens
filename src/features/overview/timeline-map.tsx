@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { canvas } from "leaflet";
 import {
   CircleMarker,
   MapContainer,
@@ -13,6 +14,7 @@ import {
 import { BaseTileLayer } from "#/components/base-tile-layer";
 import { FitMapSize } from "#/components/fit-map-size";
 import { MapZoomButtons } from "#/components/map-zoom-buttons";
+import { DetailedLayers } from "#/features/overview/detailed-layers";
 import { ActivityDetail, VisitDetail } from "#/features/overview/map-details";
 import { toWorld } from "#/lib/geo";
 import {
@@ -36,6 +38,7 @@ import type { LatLngTuple, Map as LeafletMap, PathOptions } from "leaflet";
 
 type Props = {
   entries: TimelineEntry[];
+  isDetailed: boolean;
   showVisits: boolean;
   showActivities: boolean;
   showPaths: boolean;
@@ -264,7 +267,8 @@ const ThinnedLayers = ({ entries, showVisits, showActivities, showPaths }: Props
 };
 
 export const TimelineMap = (props: Props) => {
-  const { entries } = props;
+  const { entries, isDetailed } = props;
+  const renderer = useMemo(() => canvas({ tolerance: 8 }), []);
 
   const bounds = useMemo(() => {
     let minLat = 90;
@@ -305,12 +309,17 @@ export const TimelineMap = (props: Props) => {
         ? { bounds, boundsOptions: { maxZoom: 15, padding: [24, 24] } }
         : { center: [35.681, 139.767], zoom: 11 })}
       preferCanvas
+      renderer={renderer}
       zoomControl={false}
     >
       <BaseTileLayer />
       <FitMapSize />
       <MapZoomButtons />
-      <ThinnedLayers {...props} />
+      {isDetailed ? (
+        <DetailedLayers {...props} visitColors={VISIT_COLORS} />
+      ) : (
+        <ThinnedLayers {...props} />
+      )}
     </MapContainer>
   );
 };

@@ -128,23 +128,27 @@ export const buildRoute = (entries: TimelineEntry[]): Route => {
   };
 };
 
-const WINDOW_POINTS = 8000;
+export const WINDOW_POINTS = 8000;
 const WINDOW_BUCKETS_BEHIND = 3;
 const WINDOW_BUCKETS_AHEAD = 1;
-const WINDOW_BUCKET_POINTS = WINDOW_POINTS / (WINDOW_BUCKETS_BEHIND + WINDOW_BUCKETS_AHEAD + 1);
 
 const lastIndexAtOrBelow = (values: number[], target: number) =>
   firstIndexAtOrAbove(values, target + 1) - 1;
 
-export const routeWindow = (route: Route, segmentIndex: number): RouteWindow => {
+export const routeWindow = (
+  route: Route,
+  segmentIndex: number,
+  windowPoints = WINDOW_POINTS,
+): RouteWindow => {
   const { pointOffsets, segments } = route;
   const total = pointOffsets.at(-1) ?? 0;
-  if (total <= WINDOW_POINTS) {
+  if (total <= windowPoints) {
     return { first: 0, last: segments.length - 1 };
   }
-  const bucket = Math.floor((pointOffsets[segmentIndex] ?? 0) / WINDOW_BUCKET_POINTS);
-  const fromPoint = (bucket - WINDOW_BUCKETS_BEHIND) * WINDOW_BUCKET_POINTS;
-  const toPoint = (bucket + WINDOW_BUCKETS_AHEAD + 1) * WINDOW_BUCKET_POINTS;
+  const bucketPoints = windowPoints / (WINDOW_BUCKETS_BEHIND + WINDOW_BUCKETS_AHEAD + 1);
+  const bucket = Math.floor((pointOffsets[segmentIndex] ?? 0) / bucketPoints);
+  const fromPoint = (bucket - WINDOW_BUCKETS_BEHIND) * bucketPoints;
+  const toPoint = (bucket + WINDOW_BUCKETS_AHEAD + 1) * bucketPoints;
   return {
     first: Math.max(0, lastIndexAtOrBelow(pointOffsets, fromPoint)),
     last: Math.min(segments.length - 1, firstIndexAtOrAbove(pointOffsets, toPoint) - 1),

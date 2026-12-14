@@ -26,7 +26,7 @@ import { formatDate, formatTime, toDateKey } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
 import { activityLabel } from "#/lib/timeline/labels";
-import { buildRoute, planPace, positionAt } from "#/lib/timeline/route";
+import { buildRoute, planPace, positionAt, WINDOW_POINTS } from "#/lib/timeline/route";
 
 import type { VideoAspect, VideoProgress } from "#/features/replay/replay-video";
 import type { TimelineEntry } from "#/lib/timeline/types";
@@ -40,7 +40,10 @@ const ASPECTS = Object.keys(VIDEO_ASPECTS) as VideoAspect[];
 const isAspect = (value: string | null): value is VideoAspect =>
   ASPECTS.some((aspect) => aspect === value);
 
-export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
+type Props = { entries: TimelineEntry[]; isDetailed: boolean };
+
+export const ReplayPage = ({ entries, isDetailed }: Props) => {
+  const windowPoints = isDetailed ? Number.POSITIVE_INFINITY : WINDOW_POINTS;
   const route = useMemo(() => buildRoute(entries), [entries]);
   const pace = useMemo(() => planPace(route), [route]);
   const params = useSearchParams();
@@ -66,6 +69,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
         onProgress: setVideoProgress,
         playbackMs,
         route,
+        windowPoints,
       });
       const start = route.segments[0]?.times[0] ?? Date.now();
       downloadBlob(blob, `timeline-replay-${toDateKey(start)}.mp4`);
@@ -132,6 +136,7 @@ export const ReplayPage = ({ entries }: { entries: TimelineEntry[] }) => {
           clock={clock}
           playbackMs={playbackMs}
           follow={follow}
+          windowPoints={windowPoints}
         />
         {position && (
           <div className="pointer-events-none absolute top-3 left-3 z-[1000] flex flex-col gap-0.5 rounded-2xl bg-background/60 px-3 py-2 backdrop-blur-sm">

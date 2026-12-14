@@ -50,21 +50,28 @@ export const periodRange = (key: string, granularity: Granularity): DateRange =>
   return { from: key, to: key };
 };
 
+const startBefore = (to: string, shortcut: "day" | "month" | "year") => {
+  const { day, month, year } = splitDateKey(to);
+  return shortcut === "day"
+    ? to
+    : toDateKey(
+        shortcut === "month"
+          ? new Date(year, month - 2, day + 1)
+          : new Date(year - 1, month - 1, day + 1),
+      );
+};
+
 export const shortcutRange = (
   fullRange: DateRange,
   shortcut: "day" | "month" | "year",
 ): DateRange => {
-  const { day, month, year } = splitDateKey(fullRange.to);
-  const start =
-    shortcut === "day"
-      ? fullRange.to
-      : toDateKey(
-          shortcut === "month"
-            ? new Date(year, month - 2, day + 1)
-            : new Date(year - 1, month - 1, day + 1),
-        );
+  const start = startBefore(fullRange.to, shortcut);
   return { from: start > fullRange.from ? start : fullRange.from, to: fullRange.to };
 };
+
+export const isWithinMonth = ({ from, to }: DateRange) => from >= startBefore(to, "month");
+
+export const isWithinYear = ({ from, to }: DateRange) => from >= startBefore(to, "year");
 
 const isDateKey = (value: string | null): value is string =>
   value !== null && toDateKey(dateOfKey(value)) === value;

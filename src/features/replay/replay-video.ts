@@ -23,6 +23,7 @@ type Size = { width: number; height: number };
 
 type VideoOptions = {
   route: Route;
+  windowPoints: number;
   playbackMs: number;
   aspect: VideoAspect;
   onProgress: (progress: VideoProgress) => void;
@@ -220,7 +221,7 @@ const tracePath = (
 const drawFrame = (
   context: CanvasRenderingContext2D,
   size: Size,
-  route: Route,
+  { route, windowPoints }: Pick<VideoOptions, "route" | "windowPoints">,
   segments: ProjectedSegment[],
   frame: Frame,
   tiles: Map<string, HTMLImageElement>,
@@ -239,7 +240,7 @@ const drawFrame = (
   context.lineJoin = "round";
   context.globalAlpha = 0.3;
   context.lineWidth = 4;
-  const { first, last } = routeWindow(route, position.segmentIndex);
+  const { first, last } = routeWindow(route, position.segmentIndex, windowPoints);
   for (let index = first; index <= last; index += 1) {
     const segment = segments[index];
     if (segment) {
@@ -323,6 +324,7 @@ const yieldToBrowser = async () =>
 
 export const recordReplayVideo = async ({
   route,
+  windowPoints,
   playbackMs,
   aspect,
   onProgress,
@@ -369,7 +371,7 @@ export const recordReplayVideo = async ({
     await output.start();
     let yieldedAt = performance.now();
     for (const [index, frame] of frames.entries()) {
-      drawFrame(context, size, route, segments, frame, tiles);
+      drawFrame(context, size, { route, windowPoints }, segments, frame, tiles);
       await source.add(index / FPS, 1 / FPS);
       if (performance.now() - yieldedAt > 50) {
         onProgress({ phase: "record", ratio: (index + 1) / frames.length });

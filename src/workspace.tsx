@@ -1,4 +1,4 @@
-import { use, useDeferredValue, useMemo } from "react";
+import { use, useDeferredValue } from "react";
 import type { ComponentProps } from "react";
 
 import { Alert, Button } from "@heroui/react";
@@ -19,11 +19,11 @@ import { FileLoader } from "#/features/loader/file-loader";
 import { OverviewPage } from "#/features/overview/overview-page";
 import { PlacesPage } from "#/features/places/places-page";
 import { ReplayPage } from "#/features/replay/replay-page";
-import { parseRange } from "#/lib/date";
+import { isWithinMonth, parseRange } from "#/lib/date";
 import { setSearchParams, usePathname, useSearchParams } from "#/lib/router";
-import { correctEntries } from "#/lib/timeline/correct";
 
 import type { RestoredDataset } from "#/app";
+import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
 
 type Props = {
   dataset: Promise<RestoredDataset>;
@@ -39,6 +39,10 @@ const PAGES = [
   { icon: RobotIcon, label: "出力", path: "/export" },
 ];
 
+const NO_ENTRIES: TimelineEntry[] = [];
+
+const NO_RECORDS: RawRecord[] = [];
+
 export const Workspace = ({ dataset, storageError, onLoad, onClear }: Props) => {
   const { source, error } = use(dataset);
   const pathname = usePathname();
@@ -47,11 +51,21 @@ export const Workspace = ({ dataset, storageError, onLoad, onClear }: Props) => 
   const rangeKey = useDeferredValue(requested ? `${requested.from}/${requested.to}` : "");
   const [from = "", to = ""] = rangeKey.split("/");
   const range = { from, to };
-  const data = source && from ? use(source.query(range)) : undefined;
-  const entries = useMemo(() => correctEntries(data?.entries ?? []), [data]);
   const page = PAGES.find((item) => item.path === pathname) ?? PAGES[0]!;
-  const message =
-    error ?? (source && from && !data ? "保存したデータを読み出せませんでした。" : storageError);
+  const shownPath = useDeferredValue(page.path);
+  const isDetailed = !from || isWithinMonth(range);
+  const needs =
+    shownPath === "/export"
+      ? "records"
+      : shownPath === "/places" && !isDetailed
+        ? "days"
+        : "entries";
+  const isQueried = source !== undefined && from !== "";
+  const records = isQueried && needs === "records" ? use(source.records(range)) : undefined;
+  const days = isQueried && needs === "days" ? use(source.days(range)) : undefined;
+  const entries = isQueried && needs === "entries" ? use(source.entries(range)) : undefined;
+  const isFailed = isQueried && (records ?? days ?? entries) === null;
+  const message = error ?? (isFailed ? "保存したデータを読み出せませんでした。" : storageError);
 
   return (
     <div className={`flex min-h-dvh flex-col ${source ? "pb-28 lg:pb-8 lg:pl-28" : ""}`}>
@@ -82,10 +96,23 @@ export const Workspace = ({ dataset, storageError, onLoad, onClear }: Props) => 
                 setSearchParams({ from: next.from, to: next.to });
               }}
             />
-            {page.path === "/" && <OverviewPage entries={entries} />}
-            {page.path === "/places" && <PlacesPage entries={entries} />}
-            {page.path === "/replay" && <ReplayPage key={rangeKey} entries={entries} />}
-            {page.path === "/export" && <ExportPage records={data?.records ?? []} range={range} />}
+            {shownPath === "/" && (
+              <OverviewPage entries={entries ?? NO_ENTRIES} isDetailed={isDetailed} />
+            )}
+            {shownPath === "/places" && (
+              <PlacesPage
+                key={rangeKey}
+                entries={entries ?? undefined}
+                days={days ?? undefined}
+                range={range}
+              />
+            )}
+            {shownPath === "/replay" && (
+              <ReplayPage key={rangeKey} entries={entries ?? NO_ENTRIES} isDetailed={isDetailed} />
+            )}
+            {shownPath === "/export" && (
+              <ExportPage records={records ?? NO_RECORDS} range={range} />
+            )}
             <PageNav items={PAGES} activePath={page.path} />
           </>
         ) : (

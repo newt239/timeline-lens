@@ -1,4 +1,4 @@
-import { toPeriodKey } from "#/lib/date";
+import { rangeBounds, toPeriodKey } from "#/lib/date";
 
 import type { Granularity } from "#/lib/date";
 import type { LatLng } from "#/lib/geo";
@@ -74,6 +74,75 @@ export const summarize = (entries: TimelineEntry[]) =>
 export const rankActivities = (byActivity: Record<string, ActivityTotals>) =>
   Object.entries(byActivity).toSorted(([, a], [, b]) => b.distanceMeters - a.distanceMeters);
 
+export type DayStats = { key: string; period: PeriodStats; places: PlaceStats[] };
+
+const sortPlaces = (places: Iterable<PlaceStats>) =>
+  [...places].toSorted((a, b) => b.stayMs - a.stayMs || b.visitCount - a.visitCount);
+
+const mergePeriod = (target: PeriodStats, source: PeriodStats) => {
+  target.visitCount += source.visitCount;
+  target.stayMs += source.stayMs;
+  target.moveMs += source.moveMs;
+  target.distanceMeters += source.distanceMeters;
+  for (const [type, totals] of Object.entries(source.byActivity)) {
+    const merged = (target.byActivity[type] ??= { count: 0, distanceMeters: 0, durationMs: 0 });
+    merged.count += totals.count;
+    merged.distanceMeters += totals.distanceMeters;
+    merged.durationMs += totals.durationMs;
+  }
+};
+
+const mergePlace = (places: Map<string, PlaceStats>, source: PlaceStats) => {
+  const place = places.get(source.key) ?? {
+    key: source.key,
+    location: source.location,
+    semanticType: source.semanticType,
+    stayMs: 0,
+    visitCount: 0,
+  };
+  place.visitCount += source.visitCount;
+  place.stayMs += source.stayMs;
+  if (source.name) {
+    place.name = source.name;
+  }
+  if (source.address) {
+    place.address = source.address;
+  }
+  if (source.semanticType !== "OTHER") {
+    place.semanticType = source.semanticType;
+  }
+  places.set(source.key, place);
+};
+
+export const aggregateDays = (days: DayStats[], granularity: Granularity) => {
+  const periods = new Map<string, PeriodStats>();
+  for (const day of days) {
+    const key = toPeriodKey(rangeBounds({ from: day.key, to: day.key }).start, granularity);
+    const period = periods.get(key) ?? emptyPeriod(key);
+    periods.set(key, period);
+    mergePeriod(period, day.period);
+  }
+  return [...periods.values()].toSorted((a, b) => a.key.localeCompare(b.key));
+};
+
+export const summarizeDays = (days: DayStats[]) => {
+  const total = emptyPeriod("total");
+  for (const day of days) {
+    mergePeriod(total, day.period);
+  }
+  return total;
+};
+
+export const rankDayPlaces = (days: DayStats[]) => {
+  const places = new Map<string, PlaceStats>();
+  for (const day of days) {
+    for (const place of day.places) {
+      mergePlace(places, place);
+    }
+  }
+  return sortPlaces(places.values());
+};
+
 export const rankPlaces = (entries: TimelineEntry[]) => {
   const places = new Map<string, PlaceStats>();
   for (const entry of entries) {
@@ -102,7 +171,24 @@ export const rankPlaces = (entries: TimelineEntry[]) => {
     }
     places.set(key, place);
   }
-  return [...places.values()].toSorted(
-    (a, b) => b.stayMs - a.stayMs || b.visitCount - a.visitCount,
-  );
+  return sortPlaces(places.values());
+};
+
+export const buildDays = (entries: TimelineEntry[]): DayStats[] => {
+  const byDay = new Map<string, TimelineEntry[]>();
+  for (const entry of entries) {
+    if (entry.kind !== "path") {
+      const key = toPeriodKey(entry.start, "day");
+      const list = byDay.get(key) ?? [];
+      list.push(entry);
+      byDay.set(key, list);
+    }
+  }
+  return [...byDay.entries()]
+    .map(([key, dayEntries]) => ({
+      key,
+      period: { ...summarize(dayEntries), key },
+      places: rankPlaces(dayEntries),
+    }))
+    .toSorted((a, b) => a.key.localeCompare(b.key));
 };

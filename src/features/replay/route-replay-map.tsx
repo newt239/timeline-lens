@@ -22,6 +22,7 @@ type Props = {
   clock: number;
   playbackMs: number;
   follow: boolean;
+  windowPoints: number;
 };
 
 const moveCamera = (map: LeafletMap, { center, zoom }: Camera) => {
@@ -100,10 +101,18 @@ const traveledOptions = memoByColor(
     }) as const,
 );
 
-export const RouteReplayMap = ({ route, pace, position, clock, playbackMs, follow }: Props) => {
+export const RouteReplayMap = ({
+  route,
+  pace,
+  position,
+  clock,
+  playbackMs,
+  follow,
+  windowPoints,
+}: Props) => {
   const [map, setMap] = useState<LeafletMap | null>(null);
   const segmentIndex = position?.segmentIndex ?? 0;
-  const { first, last } = routeWindow(route, segmentIndex);
+  const { first, last } = routeWindow(route, segmentIndex, windowPoints);
 
   const bounds = useMemo(
     () =>
@@ -115,7 +124,15 @@ export const RouteReplayMap = ({ route, pace, position, clock, playbackMs, follo
     [route],
   );
 
-  const background = useMemo(() => groupByColor(route, first, last), [route, first, last]);
+  const background = useMemo(
+    () =>
+      route.segments.slice(first, last + 1).map((segment, index) => ({
+        color: activityColor(segment.activityType),
+        key: first + index,
+        positions: segment.points.map(toTuple),
+      })),
+    [route, first, last],
+  );
   const hasPosition = position !== undefined;
   const completed = useMemo(
     () => (hasPosition ? groupByColor(route, first, segmentIndex - 1) : []),
@@ -157,8 +174,8 @@ export const RouteReplayMap = ({ route, pace, position, clock, playbackMs, follo
       <BaseTileLayer />
       <FitMapSize />
       <Pane name="replay-background" style={BACKGROUND_PANE}>
-        {background.map(({ color, positions }) => (
-          <Polyline key={color} positions={positions} pathOptions={backgroundOptions(color)} />
+        {background.map(({ color, key, positions }) => (
+          <Polyline key={key} positions={positions} pathOptions={backgroundOptions(color)} />
         ))}
       </Pane>
       <Pane name="replay-traveled" style={TRAVELED_PANE}>

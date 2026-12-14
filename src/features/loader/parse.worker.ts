@@ -1,9 +1,9 @@
-import { readTimelineFiles, toErrorMessage } from "#/features/loader/read-files";
+import { importTimelineFiles, toErrorMessage } from "#/features/loader/read-files";
 
 import type { WorkerResponse } from "#/features/loader/load-files";
 
 self.addEventListener("message", (event: MessageEvent<{ files: File[] }>) => {
-  readTimelineFiles(event.data.files, (progress) => {
+  importTimelineFiles(event.data.files, (progress) => {
     self.postMessage({ ...progress, type: "progress" } satisfies WorkerResponse);
   })
     .then((result) => {
