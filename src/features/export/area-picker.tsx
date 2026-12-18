@@ -37,7 +37,7 @@ export const AreaPicker = ({ tree, selected, onChange }: Props) => {
   };
 
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="sr-only">エリア</legend>
       {selected.length > 0 && (
         <Button
@@ -136,7 +136,6 @@ export const AreaPicker = ({ tree, selected, onChange }: Props) => {
           })}
         </DisclosureGroup>
       )}
-      <p className="text-xs">出典: 国土交通省「国土数値情報（行政区域データ）」を加工して作成</p>
     </fieldset>
   );
 };

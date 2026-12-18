@@ -7,12 +7,11 @@ type Props = {
 };
 
 export const KeyFilter = ({ keyPaths, excludedKeys, onChange }: Props) => (
-  <fieldset className="flex flex-col gap-2">
-    <legend className="mb-2 flex w-full justify-end text-sm font-bold">
-      <a href="/keys" className="text-accent underline underline-offset-4">
-        キーの解説
-      </a>
-    </legend>
+  <fieldset className="flex min-w-0 flex-col gap-2">
+    <legend className="sr-only">含めるキー</legend>
+    <a href="/keys" className="self-end text-sm font-bold text-accent underline underline-offset-4">
+      キーの解説
+    </a>
     <div className="max-h-80 overflow-y-auto rounded-2xl border border-default p-3">
       {keyPaths.map((path) => {
         const depth = path.split(".").length - 1;

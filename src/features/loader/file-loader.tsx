@@ -58,9 +58,8 @@ export const FileLoader = ({ onLoad }: Props) => {
     setProgress({
       fileCount: files.length,
       fileIndex: 0,
-      loadedBytes: 0,
       phase: "read",
-      totalBytes: files.reduce((sum, file) => sum + file.size, 0),
+      ratio: 0,
     });
     try {
       const result = await loadTimelineFiles(files, setProgress);
@@ -105,14 +104,10 @@ export const FileLoader = ({ onLoad }: Props) => {
               aria-label={progressLabel}
               className="w-full"
               isIndeterminate={progress.phase === "parse"}
-              value={
-                progress.totalBytes > 0
-                  ? Math.round((progress.loadedBytes / progress.totalBytes) * 100)
-                  : 0
-              }
+              value={Math.round(progress.ratio * 100)}
             >
               <Label className="font-bold">{progressLabel}</Label>
-              {progress.phase === "read" && <ProgressBar.Output />}
+              {progress.phase !== "parse" && <ProgressBar.Output />}
               <ProgressBar.Track>
                 <ProgressBar.Fill />
               </ProgressBar.Track>

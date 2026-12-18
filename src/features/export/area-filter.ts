@@ -1,9 +1,9 @@
-import { rawVisitLocation } from "#/lib/timeline/parse";
+import { rawRecordPlaces } from "#/lib/timeline/parse";
 
 import type { Area, AreaLocator } from "#/lib/area/locate";
 import type { RawRecord } from "#/lib/timeline/types";
 
-export type AreaVisit = { area: Area; record: RawRecord };
+export type AreaRecord = { areas: Area[]; record: RawRecord };
 
 export type PrefectureNode = {
   code: string;
@@ -14,40 +14,48 @@ export type PrefectureNode = {
 
 const prefectureCode = (area: Area) => area.code.slice(0, 2);
 
-export const locateVisits = (records: RawRecord[], locate: AreaLocator) => {
+export const locateRecords = (records: RawRecord[], locate: AreaLocator) => {
   const cache = new Map<string, Area | undefined>();
-  const visits: AreaVisit[] = [];
+  const located: AreaRecord[] = [];
   for (const record of records) {
-    const location = rawVisitLocation(record);
-    if (!location) {
-      continue;
+    const areas = new Map<string, Area>();
+    for (const place of rawRecordPlaces(record)) {
+      const key = `${place.lat},${place.lng}`;
+      const area = cache.has(key) ? cache.get(key) : locate(place);
+      cache.set(key, area);
+      if (area) {
+        areas.set(area.code, area);
+      }
     }
-    const key = `${location.lat},${location.lng}`;
-    const area = cache.has(key) ? cache.get(key) : locate(location);
-    cache.set(key, area);
-    if (area) {
-      visits.push({ area, record });
+    if (areas.size > 0) {
+      located.push({ areas: [...areas.values()], record });
     }
   }
-  return visits;
+  return located;
 };
 
-export const buildAreaTree = (visits: AreaVisit[]) => {
+export const buildAreaTree = (located: AreaRecord[]) => {
   const prefectures = new Map<string, PrefectureNode>();
   const counts = new Map<string, { area: Area; count: number }>();
-  for (const { area } of visits) {
-    const code = prefectureCode(area);
-    const prefecture = prefectures.get(code) ?? {
-      code,
-      count: 0,
-      municipalities: [],
-      name: area.prefecture,
-    };
-    prefecture.count += 1;
-    prefectures.set(code, prefecture);
-    const municipality = counts.get(area.code) ?? { area, count: 0 };
-    municipality.count += 1;
-    counts.set(area.code, municipality);
+  for (const { areas } of located) {
+    const counted = new Set<string>();
+    for (const area of areas) {
+      const code = prefectureCode(area);
+      const prefecture = prefectures.get(code) ?? {
+        code,
+        count: 0,
+        municipalities: [],
+        name: area.prefecture,
+      };
+      if (!counted.has(code)) {
+        counted.add(code);
+        prefecture.count += 1;
+      }
+      prefectures.set(code, prefecture);
+      const municipality = counts.get(area.code) ?? { area, count: 0 };
+      municipality.count += 1;
+      counts.set(area.code, municipality);
+    }
   }
   for (const { area, count } of counts.values()) {
     prefectures.get(prefectureCode(area))?.municipalities.push({
@@ -62,8 +70,8 @@ export const buildAreaTree = (visits: AreaVisit[]) => {
   return [...prefectures.values()].toSorted((a, b) => a.code.localeCompare(b.code));
 };
 
-export const isAreaSelected = (area: Area, selected: ReadonlySet<string>) =>
-  selected.has(area.code) || selected.has(prefectureCode(area));
+export const isRecordSelected = ({ areas }: AreaRecord, selected: ReadonlySet<string>) =>
+  areas.some((area) => selected.has(area.code) || selected.has(prefectureCode(area)));
 
 export const toggleArea = (
   selected: readonly string[],

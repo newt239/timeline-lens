@@ -1,6 +1,6 @@
 import { use, useMemo } from "react";
 
-import { buildAreaTree, locateVisits } from "#/features/export/area-filter";
+import { buildAreaTree, locateRecords } from "#/features/export/area-filter";
 import { AreaPicker } from "#/features/export/area-picker";
 import { loadAreaLocator } from "#/lib/area/load";
 
@@ -15,7 +15,7 @@ type Props = {
 export const AreaSection = ({ records, selected, onChange }: Props) => {
   const locate = use(loadAreaLocator());
   const tree = useMemo(
-    () => (locate ? buildAreaTree(locateVisits(records, locate)) : undefined),
+    () => (locate ? buildAreaTree(locateRecords(records, locate)) : undefined),
     [records, locate],
   );
   if (!tree) {

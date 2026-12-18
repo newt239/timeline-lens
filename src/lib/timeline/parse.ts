@@ -226,15 +226,36 @@ const recordSpan = (group: RecordGroup, data: unknown) => {
   return parseSpan(dig(data, "startTime"), dig(data, "endTime"));
 };
 
-export const rawVisitLocation = ({ data, group }: RawRecord) => {
+const definedPoints = (...points: (LatLng | undefined)[]) =>
+  points.filter((point) => point !== undefined);
+
+const pathEndpoints = (path: unknown) =>
+  Array.isArray(path)
+    ? definedPoints(parseLatLng(dig(path[0], "point")), parseLatLng(dig(path.at(-1), "point")))
+    : [];
+
+export const rawRecordPlaces = ({ data, group }: RawRecord): LatLng[] => {
   if (group === "timelineObjects") {
     const placeVisit = dig(data, "placeVisit");
-    return isRecord(placeVisit) ? legacyVisitLocation(placeVisit) : undefined;
+    if (isRecord(placeVisit)) {
+      return definedPoints(legacyVisitLocation(placeVisit));
+    }
+    return definedPoints(
+      parseLatLng(dig(data, "activitySegment", "startLocation")),
+      parseLatLng(dig(data, "activitySegment", "endLocation")),
+    );
   }
   if (group === "semanticSegments" || group === "root") {
-    return parseLatLng(dig(data, "visit", "topCandidate", "placeLocation"));
+    return [
+      ...definedPoints(
+        parseLatLng(dig(data, "visit", "topCandidate", "placeLocation")),
+        parseLatLng(dig(data, "activity", "start")),
+        parseLatLng(dig(data, "activity", "end")),
+      ),
+      ...pathEndpoints(dig(data, "timelinePath")),
+    ];
   }
-  return;
+  return [];
 };
 
 const parsePositionFix = (data: unknown): PositionFix | undefined => {

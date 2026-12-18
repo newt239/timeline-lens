@@ -11,7 +11,7 @@ import {
 } from "@heroui/react";
 import { CheckIcon, CopyIcon, DownloadSimpleIcon, FunnelIcon } from "@phosphor-icons/react";
 
-import { isAreaSelected, locateVisits } from "#/features/export/area-filter";
+import { isRecordSelected, locateRecords } from "#/features/export/area-filter";
 import { AreaSection } from "#/features/export/area-section";
 import { KeyFilter } from "#/features/export/key-filter";
 import { buildRawExport, buildRecordArray, collectKeyPaths } from "#/features/export/raw-export";
@@ -56,8 +56,8 @@ export const ExportPage = ({ records, range }: Props) => {
       return [];
     }
     const selected = new Set(areaKey.split(","));
-    return locateVisits(records, locate)
-      .filter(({ area }) => isAreaSelected(area, selected))
+    return locateRecords(records, locate)
+      .filter((located) => isRecordSelected(located, selected))
       .map(({ record }) => record);
   }, [records, locate, areaKey]);
 
