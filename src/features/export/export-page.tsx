@@ -1,10 +1,19 @@
 import { Suspense, use, useDeferredValue, useMemo, useState } from "react";
 
-import { Button, Card, Checkbox, Disclosure, Spinner, Switch, TextArea } from "@heroui/react";
-import { CheckIcon, CopyIcon, DownloadSimpleIcon, MapPinAreaIcon } from "@phosphor-icons/react";
+import {
+  Button,
+  Card,
+  Disclosure,
+  DisclosureGroup,
+  Spinner,
+  Switch,
+  TextArea,
+} from "@heroui/react";
+import { CheckIcon, CopyIcon, DownloadSimpleIcon, FunnelIcon } from "@phosphor-icons/react";
 
 import { isAreaSelected, locateVisits } from "#/features/export/area-filter";
 import { AreaSection } from "#/features/export/area-section";
+import { KeyFilter } from "#/features/export/key-filter";
 import { buildRawExport, buildRecordArray, collectKeyPaths } from "#/features/export/raw-export";
 import { loadAreaLocator } from "#/lib/area/load";
 import { formatRange } from "#/lib/date";
@@ -13,6 +22,8 @@ import { setSearchParams, useSearchParams } from "#/lib/router";
 
 import type { DateRange } from "#/lib/date";
 import type { RawRecord } from "#/lib/timeline/types";
+
+import type { Key } from "react-aria-components";
 
 type Props = {
   records: RawRecord[];
@@ -29,7 +40,10 @@ export const ExportPage = ({ records, range }: Props) => {
   const pretty = params.get("pretty") === "on";
   const areaCodes = params.getAll("area").filter(Boolean);
   const [copied, setCopied] = useState(false);
-  const [isAreaOpen, setAreaOpen] = useState(areaCodes.length > 0);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [openSections, setOpenSections] = useState<Set<Key>>(
+    () => new Set(areaCodes.length > 0 ? ["area", "keys"] : ["keys"]),
+  );
 
   const locate = areaCodes.length > 0 ? use(loadAreaLocator()) : undefined;
   const isAreaMode = locate !== undefined;
@@ -80,71 +94,75 @@ export const ExportPage = ({ records, range }: Props) => {
           </p>
         </div>
 
-        <Disclosure isExpanded={isAreaOpen} onExpandedChange={setAreaOpen}>
+        <Disclosure isExpanded={isFilterOpen} onExpandedChange={setIsFilterOpen}>
           <Disclosure.Heading>
             <Button slot="trigger" variant="secondary">
-              <MapPinAreaIcon aria-hidden weight="bold" />
-              エリアで絞り込む
+              <FunnelIcon aria-hidden weight="bold" />
+              フィルター
               <Disclosure.Indicator />
             </Button>
           </Disclosure.Heading>
           <Disclosure.Content>
             <Disclosure.Body className="pt-4">
-              {isAreaOpen && (
-                <Suspense fallback={<Spinner aria-label="エリアを判定中" />}>
-                  <AreaSection
-                    records={records}
-                    selected={areaCodes}
-                    onChange={(next) => {
-                      setCopied(false);
-                      setSearchParams({ area: next.length > 0 ? next : undefined });
-                    }}
-                  />
-                </Suspense>
-              )}
+              <DisclosureGroup
+                allowsMultipleExpanded
+                expandedKeys={openSections}
+                onExpandedChange={setOpenSections}
+                className="flex flex-col gap-2"
+              >
+                <Disclosure id="area">
+                  <Disclosure.Heading>
+                    <Button slot="trigger" variant="ghost" className="w-full justify-between">
+                      <span className="text-base font-bold">
+                        エリア
+                        {areaCodes.length > 0 && (
+                          <span className="ml-2 text-accent">{areaCodes.length}件選択</span>
+                        )}
+                      </span>
+                      <Disclosure.Indicator />
+                    </Button>
+                  </Disclosure.Heading>
+                  <Disclosure.Content>
+                    <Disclosure.Body className="pt-2">
+                      {openSections.has("area") && (
+                        <Suspense fallback={<Spinner aria-label="エリアを判定中" />}>
+                          <AreaSection
+                            records={records}
+                            selected={areaCodes}
+                            onChange={(next) => {
+                              setCopied(false);
+                              setSearchParams({ area: next.length > 0 ? next : undefined });
+                            }}
+                          />
+                        </Suspense>
+                      )}
+                    </Disclosure.Body>
+                  </Disclosure.Content>
+                </Disclosure>
+                <Disclosure id="keys">
+                  <Disclosure.Heading>
+                    <Button slot="trigger" variant="ghost" className="w-full justify-between">
+                      <span className="text-base font-bold">含めるキー</span>
+                      <Disclosure.Indicator />
+                    </Button>
+                  </Disclosure.Heading>
+                  <Disclosure.Content>
+                    <Disclosure.Body className="pt-2">
+                      <KeyFilter
+                        keyPaths={keyPaths}
+                        excludedKeys={excludedKeys}
+                        onChange={(next) => {
+                          setCopied(false);
+                          setSearchParams({ exclude: next.length > 0 ? next : [""] });
+                        }}
+                      />
+                    </Disclosure.Body>
+                  </Disclosure.Content>
+                </Disclosure>
+              </DisclosureGroup>
             </Disclosure.Body>
           </Disclosure.Content>
         </Disclosure>
-
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 flex w-full items-center justify-between gap-3 text-sm font-bold">
-            含めるキー
-            <a href="/keys" className="text-accent underline underline-offset-4">
-              キーの解説
-            </a>
-          </legend>
-          <div className="max-h-80 overflow-y-auto rounded-2xl border border-default p-3">
-            {keyPaths.map((path) => {
-              const depth = path.split(".").length - 1;
-              const isParentExcluded = excludedKeys.some((key) => path.startsWith(`${key}.`));
-              return (
-                <Checkbox
-                  key={path}
-                  className="py-1"
-                  style={{ paddingLeft: `${depth * 1.25}rem` }}
-                  isSelected={!excludedKeys.includes(path)}
-                  isDisabled={isParentExcluded}
-                  onChange={(isSelected) => {
-                    setCopied(false);
-                    const next = isSelected
-                      ? excludedKeys.filter((key) => key !== path)
-                      : [...excludedKeys, path];
-                    setSearchParams({ exclude: next.length > 0 ? next : [""] });
-                  }}
-                >
-                  <Checkbox.Content>
-                    <Checkbox.Control>
-                      <Checkbox.Indicator />
-                    </Checkbox.Control>
-                    <span className={`font-mono text-sm ${depth === 0 ? "font-bold" : ""}`}>
-                      {path === "root" ? "(配列)" : path.split(".").at(-1)}
-                    </span>
-                  </Checkbox.Content>
-                </Checkbox>
-              );
-            })}
-          </div>
-        </fieldset>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Switch

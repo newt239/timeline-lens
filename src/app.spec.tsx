@@ -52,7 +52,8 @@ test("ページを切り替えても期間とデータを共有する", async ()
   expect(preview.value.startsWith('{"semanticSegments":[')).toBe(true);
   expect(preview.value).toContain('"timelinePath"');
 
-  fireEvent.click(screen.getByRole("checkbox", { name: "timelinePath" }));
+  fireEvent.click(screen.getByRole("button", { name: "フィルター" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "timelinePath" }));
 
   await waitFor(() => {
     expect(preview.value).not.toContain('"timelinePath"');

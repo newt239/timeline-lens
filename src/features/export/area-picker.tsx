@@ -1,8 +1,12 @@
-import { Button, Checkbox, Disclosure } from "@heroui/react";
+import { useState } from "react";
+
+import { Button, Checkbox, Disclosure, DisclosureGroup, SearchField } from "@heroui/react";
 
 import { toggleArea } from "#/features/export/area-filter";
 
 import type { PrefectureNode } from "#/features/export/area-filter";
+
+import type { Key } from "react-aria-components";
 
 type Props = {
   tree: PrefectureNode[];
@@ -13,7 +17,21 @@ type Props = {
 const COUNT_CLASS = "ml-auto pl-3 text-sm font-bold tabular-nums";
 
 export const AreaPicker = ({ tree, selected, onChange }: Props) => {
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<Set<Key>>(() => new Set());
   const selectedSet = new Set(selected);
+  const keyword = query.trim();
+  const shown = keyword
+    ? tree.flatMap((prefecture) => {
+        if (prefecture.name.includes(keyword)) {
+          return [prefecture];
+        }
+        const municipalities = prefecture.municipalities.filter((municipality) =>
+          municipality.name.includes(keyword),
+        );
+        return municipalities.length > 0 ? [{ ...prefecture, municipalities }] : [];
+      })
+    : tree;
   const toggle = (code: string, isSelected: boolean) => {
     onChange(toggleArea(selected, tree, code, isSelected));
   };
@@ -33,22 +51,36 @@ export const AreaPicker = ({ tree, selected, onChange }: Props) => {
           選択を解除
         </Button>
       )}
+      <SearchField aria-label="都道府県・市区町村を検索" value={query} onChange={setQuery}>
+        <SearchField.Group>
+          <SearchField.SearchIcon />
+          <SearchField.Input placeholder="都道府県・市区町村を検索" />
+          <SearchField.ClearButton />
+        </SearchField.Group>
+      </SearchField>
       {tree.length === 0 ? (
         <p className="font-bold">この期間に訪問記録がありません</p>
+      ) : shown.length === 0 ? (
+        <p className="font-bold">一致する都道府県・市区町村がありません</p>
       ) : (
-        <div className="max-h-96 overflow-y-auto rounded-2xl border border-default p-2">
-          {tree.map((prefecture) => {
+        <DisclosureGroup
+          allowsMultipleExpanded
+          expandedKeys={keyword ? new Set(shown.map((prefecture) => prefecture.code)) : expanded}
+          onExpandedChange={setExpanded}
+          className="max-h-96 overflow-y-auto rounded-2xl border border-default p-2"
+        >
+          {shown.map((prefecture) => {
             const isWhole = selectedSet.has(prefecture.code);
-            const selectedCount = prefecture.municipalities.filter((municipality) =>
-              selectedSet.has(municipality.code),
-            ).length;
+            const hasPartial = selected.some(
+              (code) => code.length > 2 && code.startsWith(prefecture.code),
+            );
             return (
-              <Disclosure key={prefecture.code}>
+              <Disclosure key={prefecture.code} id={prefecture.code}>
                 <div className="flex items-center gap-1">
                   <Checkbox
                     className="flex-1 py-1.5"
                     isSelected={isWhole}
-                    isIndeterminate={!isWhole && selectedCount > 0}
+                    isIndeterminate={!isWhole && hasPartial}
                     onChange={(isSelected) => {
                       toggle(prefecture.code, isSelected);
                     }}
@@ -102,7 +134,7 @@ export const AreaPicker = ({ tree, selected, onChange }: Props) => {
               </Disclosure>
             );
           })}
-        </div>
+        </DisclosureGroup>
       )}
       <p className="text-xs">出典: 国土交通省「国土数値情報（行政区域データ）」を加工して作成</p>
     </fieldset>
