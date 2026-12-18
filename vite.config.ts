@@ -46,7 +46,7 @@ const netlifyHeaders = () => ({
 
 export default defineConfig({
   fmt: {
-    ignorePatterns: ["dist/"],
+    ignorePatterns: ["dist/", "src/lib/area/japan-areas.json"],
     jsdoc: true,
     sortImports: {
       customGroups: [

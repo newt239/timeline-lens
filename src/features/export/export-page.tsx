@@ -1,9 +1,12 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { Suspense, use, useDeferredValue, useMemo, useState } from "react";
 
-import { Button, Card, Checkbox, Switch, TextArea } from "@heroui/react";
+import { Button, Card, Checkbox, Spinner, Switch, TextArea } from "@heroui/react";
 import { CheckIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 
-import { buildRawExport, collectKeyPaths } from "#/features/export/raw-export";
+import { isAreaSelected, locateVisits } from "#/features/export/area-filter";
+import { AreaSection } from "#/features/export/area-section";
+import { buildRawExport, buildRecordArray, collectKeyPaths } from "#/features/export/raw-export";
+import { loadAreaLocator } from "#/lib/area/load";
 import { formatRange } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
@@ -24,19 +27,37 @@ export const ExportPage = ({ records, range }: Props) => {
     ? params.getAll("exclude").filter(Boolean)
     : ["rawSignals.wifiScan"];
   const pretty = params.get("pretty") === "on";
+  const areaCodes = params.getAll("area").filter(Boolean);
   const [copied, setCopied] = useState(false);
 
-  const keyPaths = useMemo(() => collectKeyPaths(records), [records]);
+  const locate = areaCodes.length > 0 ? use(loadAreaLocator()) : undefined;
+  const isAreaMode = locate !== undefined;
+  const areaKey = areaCodes.join(",");
+  const outputRecords = useMemo(() => {
+    if (locate === undefined) {
+      return records;
+    }
+    if (locate === null) {
+      return [];
+    }
+    const selected = new Set(areaKey.split(","));
+    return locateVisits(records, locate)
+      .filter(({ area }) => isAreaSelected(area, selected))
+      .map(({ record }) => record);
+  }, [records, locate, areaKey]);
+
+  const keyPaths = useMemo(() => collectKeyPaths(outputRecords), [outputRecords]);
   const deferredExcluded = useDeferredValue(excludedKeys.join("\n"));
-  const text = useMemo(
-    () =>
-      JSON.stringify(
-        buildRawExport(records, new Set(deferredExcluded.split("\n"))),
-        null,
-        pretty ? 2 : undefined,
-      ),
-    [records, deferredExcluded, pretty],
-  );
+  const text = useMemo(() => {
+    const excluded = new Set(deferredExcluded.split("\n"));
+    return JSON.stringify(
+      isAreaMode
+        ? buildRecordArray(outputRecords, excluded)
+        : buildRawExport(outputRecords, excluded),
+      null,
+      pretty ? 2 : undefined,
+    );
+  }, [outputRecords, isAreaMode, deferredExcluded, pretty]);
 
   return (
     <Card>
@@ -47,7 +68,9 @@ export const ExportPage = ({ records, range }: Props) => {
       <Card.Content className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3 tabular-nums">
           <p>
-            <span className="text-3xl font-bold">{records.length.toLocaleString("ja-JP")}</span>
+            <span className="text-3xl font-bold">
+              {outputRecords.length.toLocaleString("ja-JP")}
+            </span>
             <span className="ml-1 text-sm font-bold">件</span>
           </p>
           <p>
@@ -55,6 +78,17 @@ export const ExportPage = ({ records, range }: Props) => {
             <span className="ml-1 text-sm font-bold">文字</span>
           </p>
         </div>
+
+        <Suspense fallback={<Spinner aria-label="エリアを判定中" className="self-center" />}>
+          <AreaSection
+            records={records}
+            selected={areaCodes}
+            onChange={(next) => {
+              setCopied(false);
+              setSearchParams({ area: next.length > 0 ? next : undefined });
+            }}
+          />
+        </Suspense>
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 flex w-full items-center justify-between gap-3 text-sm font-bold">
@@ -117,7 +151,7 @@ export const ExportPage = ({ records, range }: Props) => {
               onPress={() => {
                 downloadBlob(
                   new Blob([text], { type: "application/json" }),
-                  `timeline_${range.from}_${range.to}.json`,
+                  `timeline${isAreaMode ? "_area" : ""}_${range.from}_${range.to}.json`,
                 );
               }}
             >

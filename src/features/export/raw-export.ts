@@ -59,3 +59,8 @@ export const buildRawExport = (records: RawRecord[], excluded: ReadonlySet<strin
   }
   return Object.fromEntries(groups);
 };
+
+export const buildRecordArray = (records: RawRecord[], excluded: ReadonlySet<string>) =>
+  records
+    .filter((record) => !excluded.has(record.group))
+    .map((record) => omitKeys(record.data, record.group, excluded));

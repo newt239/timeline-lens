@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 
 import { createSampleTimeline } from "#/features/loader/sample";
-import { createTimelineExtractor } from "#/lib/timeline/parse";
+import { createTimelineExtractor, rawVisitLocation } from "#/lib/timeline/parse";
 
 const extract = (json: unknown, chunkSize = Number.POSITIVE_INFINITY) => {
   const text = JSON.stringify(json);
@@ -190,4 +190,26 @@ test("rawSignals の位置は誤差の大きい点を除き、時間の空いた
   expect(entries.map((entry) => (entry.kind === "path" ? entry.points.length : 0))).toStrictEqual([
     2, 2,
   ]);
+});
+
+test("元データの訪問記録から位置を取り出す", () => {
+  expect(
+    rawVisitLocation({
+      data: { visit: { topCandidate: { placeLocation: "geo:35.659500,139.700500" } } },
+      end: 1,
+      group: "root",
+      start: 0,
+    }),
+  ).toEqual({ lat: 35.6595, lng: 139.7005 });
+  expect(
+    rawVisitLocation({
+      data: { placeVisit: { location: { latitudeE7: 356_812_000, longitudeE7: 1_397_671_000 } } },
+      end: 1,
+      group: "timelineObjects",
+      start: 0,
+    }),
+  ).toEqual({ lat: 35.6812, lng: 139.7671 });
+  expect(
+    rawVisitLocation({ data: { activity: {} }, end: 1, group: "semanticSegments", start: 0 }),
+  ).toBeUndefined();
 });
