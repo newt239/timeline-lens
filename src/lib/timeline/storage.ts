@@ -17,6 +17,8 @@ const ALL_STORES = [...RANGED_STORES, "days", "meta"];
 
 const DATASET_VERSION = 3;
 
+const SAVE_BATCH_SIZE = 5000;
+
 type DatasetMeta = { fullRange: DateRange; maxRecordSpanMs: number; version?: number };
 
 type Query<T> = (range: DateRange) => PromiseLike<T | null>;
@@ -66,7 +68,7 @@ const runTransaction = async <T>(
   const database = await openDatabase();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const transaction = database.transaction(stores, mode);
+      const transaction = database.transaction(stores, mode, { durability: "relaxed" });
       const result = action(transaction);
       const fail = () => {
         reject(transaction.error ?? new Error("IndexedDB の操作に失敗しました。"));
@@ -103,25 +105,32 @@ const datasetRange = (entries: TimelineEntry[]): DateRange => {
   };
 };
 
-export const saveDataset = async ({ entries, records, days }: PreparedDataset) => {
+export const saveDataset = async (
+  { entries, records, days }: PreparedDataset,
+  onProgress: (ratio: number) => void = () => {},
+) => {
   const meta: DatasetMeta = {
     fullRange: datasetRange(entries),
     maxRecordSpanMs: records.reduce((max, record) => Math.max(max, record.end - record.start), 0),
     version: DATASET_VERSION,
   };
-  await runTransaction(ALL_STORES, "readwrite", (transaction) => {
-    clearStores(transaction);
-    for (const entry of entries) {
-      transaction.objectStore(ENTRY_STORES[entry.kind]).add(entry);
-    }
-    const recordStore = transaction.objectStore("records");
-    for (const record of records) {
-      recordStore.add(record);
-    }
-    const dayStore = transaction.objectStore("days");
-    for (const day of days) {
-      dayStore.add(day);
-    }
+  await runTransaction(ALL_STORES, "readwrite", clearStores);
+  const items: [store: string, value: unknown][] = [
+    ...entries.map((entry): [string, unknown] => [ENTRY_STORES[entry.kind], entry]),
+    ...records.map((record): [string, unknown] => ["records", record]),
+    ...days.map((day): [string, unknown] => ["days", day]),
+  ];
+  for (let start = 0; start < items.length; start += SAVE_BATCH_SIZE) {
+    const batch = items.slice(start, start + SAVE_BATCH_SIZE);
+    await runTransaction(ALL_STORES, "readwrite", (transaction) => {
+      for (const [store, value] of batch) {
+        transaction.objectStore(store).add(value);
+      }
+      return () => {};
+    });
+    onProgress((start + batch.length) / items.length);
+  }
+  await runTransaction(["meta"], "readwrite", (transaction) => {
     transaction.objectStore("meta").put(meta, "dataset");
     return () => {};
   });

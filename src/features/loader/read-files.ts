@@ -9,8 +9,7 @@ export type LoadProgress = {
   phase: "read" | "parse" | "save";
   fileIndex: number;
   fileCount: number;
-  loadedBytes: number;
-  totalBytes: number;
+  ratio: number;
 };
 
 export const READ_FAILED_MESSAGE =
@@ -76,9 +75,8 @@ export const readTimelineFiles = async (
           onProgress({
             fileCount: files.length,
             fileIndex,
-            loadedBytes: doneBytes + end,
             phase: "read",
-            totalBytes,
+            ratio: (doneBytes + end) / totalBytes,
           });
         }
       }
@@ -99,9 +97,8 @@ export const readTimelineFiles = async (
   onProgress({
     fileCount: files.length,
     fileIndex: files.length - 1,
-    loadedBytes: totalBytes,
     phase: "parse",
-    totalBytes,
+    ratio: 1,
   });
   return {
     entries: [...unique.values()].toSorted((a, b) => a.start - b.start || a.end - b.end),
@@ -121,16 +118,12 @@ export const importTimelineFiles = async (
     return { entryCount };
   }
   const prepared = prepareDataset(parsed);
-  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-  onProgress({
-    fileCount: files.length,
-    fileIndex: files.length - 1,
-    loadedBytes: totalBytes,
-    phase: "save",
-    totalBytes,
-  });
+  const reportSave = (ratio: number) => {
+    onProgress({ fileCount: files.length, fileIndex: files.length - 1, phase: "save", ratio });
+  };
+  reportSave(0);
   try {
-    await saveDataset(prepared);
+    await saveDataset(prepared, reportSave);
     return { entryCount };
   } catch {
     return { entryCount, unsaved: prepared };

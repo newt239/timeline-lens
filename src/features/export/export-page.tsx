@@ -1,15 +1,29 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { Suspense, use, useDeferredValue, useMemo, useState } from "react";
 
-import { Button, Card, Checkbox, Switch, TextArea } from "@heroui/react";
-import { CheckIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
+import {
+  Button,
+  Card,
+  Disclosure,
+  DisclosureGroup,
+  Spinner,
+  Switch,
+  TextArea,
+} from "@heroui/react";
+import { CheckIcon, CopyIcon, DownloadSimpleIcon, FunnelIcon } from "@phosphor-icons/react";
 
-import { buildRawExport, collectKeyPaths } from "#/features/export/raw-export";
+import { isRecordSelected, locateRecords } from "#/features/export/area-filter";
+import { AreaSection } from "#/features/export/area-section";
+import { KeyFilter } from "#/features/export/key-filter";
+import { buildRawExport, buildRecordArray, collectKeyPaths } from "#/features/export/raw-export";
+import { loadAreaLocator } from "#/lib/area/load";
 import { formatRange } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
 
 import type { DateRange } from "#/lib/date";
 import type { RawRecord } from "#/lib/timeline/types";
+
+import type { Key } from "react-aria-components";
 
 type Props = {
   records: RawRecord[];
@@ -24,19 +38,41 @@ export const ExportPage = ({ records, range }: Props) => {
     ? params.getAll("exclude").filter(Boolean)
     : ["rawSignals.wifiScan"];
   const pretty = params.get("pretty") === "on";
+  const areaCodes = params.getAll("area").filter(Boolean);
   const [copied, setCopied] = useState(false);
-
-  const keyPaths = useMemo(() => collectKeyPaths(records), [records]);
-  const deferredExcluded = useDeferredValue(excludedKeys.join("\n"));
-  const text = useMemo(
-    () =>
-      JSON.stringify(
-        buildRawExport(records, new Set(deferredExcluded.split("\n"))),
-        null,
-        pretty ? 2 : undefined,
-      ),
-    [records, deferredExcluded, pretty],
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [openSections, setOpenSections] = useState<Set<Key>>(
+    () => new Set(areaCodes.length > 0 ? ["area", "keys"] : ["keys"]),
   );
+
+  const locate = areaCodes.length > 0 ? use(loadAreaLocator()) : undefined;
+  const isAreaMode = locate !== undefined;
+  const areaKey = areaCodes.join(",");
+  const outputRecords = useMemo(() => {
+    if (locate === undefined) {
+      return records;
+    }
+    if (locate === null) {
+      return [];
+    }
+    const selected = new Set(areaKey.split(","));
+    return locateRecords(records, locate)
+      .filter((located) => isRecordSelected(located, selected))
+      .map(({ record }) => record);
+  }, [records, locate, areaKey]);
+
+  const keyPaths = useMemo(() => collectKeyPaths(outputRecords), [outputRecords]);
+  const deferredExcluded = useDeferredValue(excludedKeys.join("\n"));
+  const text = useMemo(() => {
+    const excluded = new Set(deferredExcluded.split("\n"));
+    return JSON.stringify(
+      isAreaMode
+        ? buildRecordArray(outputRecords, excluded)
+        : buildRawExport(outputRecords, excluded),
+      null,
+      pretty ? 2 : undefined,
+    );
+  }, [outputRecords, isAreaMode, deferredExcluded, pretty]);
 
   return (
     <Card>
@@ -47,7 +83,9 @@ export const ExportPage = ({ records, range }: Props) => {
       <Card.Content className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3 tabular-nums">
           <p>
-            <span className="text-3xl font-bold">{records.length.toLocaleString("ja-JP")}</span>
+            <span className="text-3xl font-bold">
+              {outputRecords.length.toLocaleString("ja-JP")}
+            </span>
             <span className="ml-1 text-sm font-bold">件</span>
           </p>
           <p>
@@ -56,45 +94,76 @@ export const ExportPage = ({ records, range }: Props) => {
           </p>
         </div>
 
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 flex w-full items-center justify-between gap-3 text-sm font-bold">
-            含めるキー
-            <a href="/keys" className="text-accent underline underline-offset-4">
-              キーの解説
-            </a>
-          </legend>
-          <div className="max-h-80 overflow-y-auto rounded-2xl border border-default p-3">
-            {keyPaths.map((path) => {
-              const depth = path.split(".").length - 1;
-              const isParentExcluded = excludedKeys.some((key) => path.startsWith(`${key}.`));
-              return (
-                <Checkbox
-                  key={path}
-                  className="py-1"
-                  style={{ paddingLeft: `${depth * 1.25}rem` }}
-                  isSelected={!excludedKeys.includes(path)}
-                  isDisabled={isParentExcluded}
-                  onChange={(isSelected) => {
-                    setCopied(false);
-                    const next = isSelected
-                      ? excludedKeys.filter((key) => key !== path)
-                      : [...excludedKeys, path];
-                    setSearchParams({ exclude: next.length > 0 ? next : [""] });
-                  }}
-                >
-                  <Checkbox.Content>
-                    <Checkbox.Control>
-                      <Checkbox.Indicator />
-                    </Checkbox.Control>
-                    <span className={`font-mono text-sm ${depth === 0 ? "font-bold" : ""}`}>
-                      {path === "root" ? "(配列)" : path.split(".").at(-1)}
-                    </span>
-                  </Checkbox.Content>
-                </Checkbox>
-              );
-            })}
-          </div>
-        </fieldset>
+        <Disclosure isExpanded={isFilterOpen} onExpandedChange={setIsFilterOpen}>
+          <Disclosure.Heading>
+            <Button slot="trigger" variant="secondary">
+              <FunnelIcon aria-hidden weight="bold" />
+              フィルター
+              <Disclosure.Indicator />
+            </Button>
+          </Disclosure.Heading>
+          <Disclosure.Content>
+            <Disclosure.Body className="pt-4">
+              <DisclosureGroup
+                allowsMultipleExpanded
+                expandedKeys={openSections}
+                onExpandedChange={setOpenSections}
+                className="flex flex-col gap-2"
+              >
+                <Disclosure id="area">
+                  <Disclosure.Heading>
+                    <Button slot="trigger" variant="ghost" className="w-full justify-between">
+                      <span className="text-base font-bold">エリア</span>
+                      <Disclosure.Indicator />
+                    </Button>
+                  </Disclosure.Heading>
+                  <Disclosure.Content>
+                    <Disclosure.Body className="pt-2">
+                      {openSections.has("area") && (
+                        <Suspense
+                          fallback={
+                            <div className="flex h-92 items-center justify-center">
+                              <Spinner aria-label="エリアを判定中" />
+                            </div>
+                          }
+                        >
+                          <AreaSection
+                            records={records}
+                            selected={areaCodes}
+                            onChange={(next) => {
+                              setCopied(false);
+                              setSearchParams({ area: next.length > 0 ? next : undefined });
+                            }}
+                          />
+                        </Suspense>
+                      )}
+                    </Disclosure.Body>
+                  </Disclosure.Content>
+                </Disclosure>
+                <Disclosure id="keys">
+                  <Disclosure.Heading>
+                    <Button slot="trigger" variant="ghost" className="w-full justify-between">
+                      <span className="text-base font-bold">含めるキー</span>
+                      <Disclosure.Indicator />
+                    </Button>
+                  </Disclosure.Heading>
+                  <Disclosure.Content>
+                    <Disclosure.Body className="pt-2">
+                      <KeyFilter
+                        keyPaths={keyPaths}
+                        excludedKeys={excludedKeys}
+                        onChange={(next) => {
+                          setCopied(false);
+                          setSearchParams({ exclude: next.length > 0 ? next : [""] });
+                        }}
+                      />
+                    </Disclosure.Body>
+                  </Disclosure.Content>
+                </Disclosure>
+              </DisclosureGroup>
+            </Disclosure.Body>
+          </Disclosure.Content>
+        </Disclosure>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Switch
@@ -117,7 +186,7 @@ export const ExportPage = ({ records, range }: Props) => {
               onPress={() => {
                 downloadBlob(
                   new Blob([text], { type: "application/json" }),
-                  `timeline_${range.from}_${range.to}.json`,
+                  `timeline${isAreaMode ? "_area" : ""}_${range.from}_${range.to}.json`,
                 );
               }}
             >
@@ -125,6 +194,7 @@ export const ExportPage = ({ records, range }: Props) => {
               保存
             </Button>
             <Button
+              className="min-w-40"
               onPress={() => {
                 navigator.clipboard
                   .writeText(text)

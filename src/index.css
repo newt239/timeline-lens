@@ -52,3 +52,11 @@ body {
   right: 6px;
   color: var(--overlay-foreground);
 }
+
+.checkbox__control {
+  border: 2px solid var(--foreground);
+}
+
+.checkbox:is([data-selected="true"], [data-indeterminate="true"]) .checkbox__control {
+  border-color: var(--accent);
+}

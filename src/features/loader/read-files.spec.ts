@@ -51,14 +51,14 @@ test("4MB を超えるファイルも区切って読み、マルチバイト文�
   const file = new File([content], "large.json");
   const progress: number[] = [];
 
-  const { entries } = await readTimelineFiles([file], ({ loadedBytes }) => {
-    progress.push(loadedBytes);
+  const { entries } = await readTimelineFiles([file], ({ ratio }) => {
+    progress.push(ratio);
   });
 
   const small = await readTimelineFiles([new File([JSON.stringify(sample)], "small.json")], noop);
   expect(file.size).toBeGreaterThan(4 * 1024 * 1024);
   expect(entries).toEqual(small.entries);
-  expect(progress.at(-1)).toBe(file.size);
+  expect(progress.at(-1)).toBe(1);
 });
 
 test("読み込みに失敗したら案内つきのエラーにする", async () => {

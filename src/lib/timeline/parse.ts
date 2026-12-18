@@ -139,12 +139,14 @@ const parseSemanticSegment = (segment: unknown): TimelineEntry[] => {
   return entries;
 };
 
+const legacyVisitLocation = (placeVisit: Record<string, unknown>) =>
+  parseLatLng(placeVisit.location) ??
+  parseLatLng({ latitudeE7: placeVisit.centerLatE7, longitudeE7: placeVisit.centerLngE7 });
+
 const parseLegacyPlaceVisit = (placeVisit: Record<string, unknown>): Visit | undefined => {
   const span = legacySpan(placeVisit);
   const place = placeVisit.location;
-  const location =
-    parseLatLng(place) ??
-    parseLatLng({ latitudeE7: placeVisit.centerLatE7, longitudeE7: placeVisit.centerLngE7 });
+  const location = legacyVisitLocation(placeVisit);
   if (!span || !location) {
     return undefined;
   }
@@ -222,6 +224,38 @@ const recordSpan = (group: RecordGroup, data: unknown) => {
     return legacySpan(dig(data, "placeVisit") ?? dig(data, "activitySegment"));
   }
   return parseSpan(dig(data, "startTime"), dig(data, "endTime"));
+};
+
+const definedPoints = (...points: (LatLng | undefined)[]) =>
+  points.filter((point) => point !== undefined);
+
+const pathEndpoints = (path: unknown) =>
+  Array.isArray(path)
+    ? definedPoints(parseLatLng(dig(path[0], "point")), parseLatLng(dig(path.at(-1), "point")))
+    : [];
+
+export const rawRecordPlaces = ({ data, group }: RawRecord): LatLng[] => {
+  if (group === "timelineObjects") {
+    const placeVisit = dig(data, "placeVisit");
+    if (isRecord(placeVisit)) {
+      return definedPoints(legacyVisitLocation(placeVisit));
+    }
+    return definedPoints(
+      parseLatLng(dig(data, "activitySegment", "startLocation")),
+      parseLatLng(dig(data, "activitySegment", "endLocation")),
+    );
+  }
+  if (group === "semanticSegments" || group === "root") {
+    return [
+      ...definedPoints(
+        parseLatLng(dig(data, "visit", "topCandidate", "placeLocation")),
+        parseLatLng(dig(data, "activity", "start")),
+        parseLatLng(dig(data, "activity", "end")),
+      ),
+      ...pathEndpoints(dig(data, "timelinePath")),
+    ];
+  }
+  return [];
 };
 
 const parsePositionFix = (data: unknown): PositionFix | undefined => {
