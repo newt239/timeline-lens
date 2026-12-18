@@ -12,7 +12,7 @@ export const KeyFilter = ({ keyPaths, excludedKeys, onChange }: Props) => (
     <a href="/keys" className="self-end text-sm font-bold text-accent underline underline-offset-4">
       キーの解説
     </a>
-    <div className="max-h-80 overflow-y-auto rounded-2xl border border-default p-3">
+    <div className="h-80 overflow-y-auto rounded-2xl border border-default p-3">
       {keyPaths.map((path) => {
         const depth = path.split(".").length - 1;
         const isParentExcluded = excludedKeys.some((key) => path.startsWith(`${key}.`));

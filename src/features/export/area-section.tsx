@@ -14,12 +14,13 @@ type Props = {
 
 export const AreaSection = ({ records, selected, onChange }: Props) => {
   const locate = use(loadAreaLocator());
-  const tree = useMemo(
-    () => (locate ? buildAreaTree(locateRecords(records, locate)) : undefined),
+  const located = useMemo(
+    () => (locate ? locateRecords(records, locate) : undefined),
     [records, locate],
   );
-  if (!tree) {
+  const tree = useMemo(() => (located ? buildAreaTree(located) : undefined), [located]);
+  if (!located || !tree) {
     return <p className="font-bold">市区町村の境界データを読み込めませんでした</p>;
   }
-  return <AreaPicker tree={tree} selected={selected} onChange={onChange} />;
+  return <AreaPicker tree={tree} total={located.length} selected={selected} onChange={onChange} />;
 };

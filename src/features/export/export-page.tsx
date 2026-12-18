@@ -113,19 +113,20 @@ export const ExportPage = ({ records, range }: Props) => {
                 <Disclosure id="area">
                   <Disclosure.Heading>
                     <Button slot="trigger" variant="ghost" className="w-full justify-between">
-                      <span className="text-base font-bold">
-                        エリア
-                        {areaCodes.length > 0 && (
-                          <span className="ml-2 text-accent">{areaCodes.length}件選択</span>
-                        )}
-                      </span>
+                      <span className="text-base font-bold">エリア</span>
                       <Disclosure.Indicator />
                     </Button>
                   </Disclosure.Heading>
                   <Disclosure.Content>
                     <Disclosure.Body className="pt-2">
                       {openSections.has("area") && (
-                        <Suspense fallback={<Spinner aria-label="エリアを判定中" />}>
+                        <Suspense
+                          fallback={
+                            <div className="flex h-92 items-center justify-center">
+                              <Spinner aria-label="エリアを判定中" />
+                            </div>
+                          }
+                        >
                           <AreaSection
                             records={records}
                             selected={areaCodes}
@@ -193,6 +194,7 @@ export const ExportPage = ({ records, range }: Props) => {
               保存
             </Button>
             <Button
+              className="min-w-40"
               onPress={() => {
                 navigator.clipboard
                   .writeText(text)
