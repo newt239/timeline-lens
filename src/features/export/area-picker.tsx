@@ -20,20 +20,19 @@ export const AreaPicker = ({ tree, selected, onChange }: Props) => {
 
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 flex w-full items-center justify-between gap-3 text-sm font-bold">
-        エリア
-        {selected.length > 0 && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onPress={() => {
-              onChange([]);
-            }}
-          >
-            選択を解除
-          </Button>
-        )}
-      </legend>
+      <legend className="sr-only">エリア</legend>
+      {selected.length > 0 && (
+        <Button
+          className="self-end"
+          size="sm"
+          variant="ghost"
+          onPress={() => {
+            onChange([]);
+          }}
+        >
+          選択を解除
+        </Button>
+      )}
       {tree.length === 0 ? (
         <p className="font-bold">この期間に訪問記録がありません</p>
       ) : (

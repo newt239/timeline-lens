@@ -1,7 +1,7 @@
 import { Suspense, use, useDeferredValue, useMemo, useState } from "react";
 
-import { Button, Card, Checkbox, Spinner, Switch, TextArea } from "@heroui/react";
-import { CheckIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
+import { Button, Card, Checkbox, Disclosure, Spinner, Switch, TextArea } from "@heroui/react";
+import { CheckIcon, CopyIcon, DownloadSimpleIcon, MapPinAreaIcon } from "@phosphor-icons/react";
 
 import { isAreaSelected, locateVisits } from "#/features/export/area-filter";
 import { AreaSection } from "#/features/export/area-section";
@@ -29,6 +29,7 @@ export const ExportPage = ({ records, range }: Props) => {
   const pretty = params.get("pretty") === "on";
   const areaCodes = params.getAll("area").filter(Boolean);
   const [copied, setCopied] = useState(false);
+  const [isAreaOpen, setAreaOpen] = useState(areaCodes.length > 0);
 
   const locate = areaCodes.length > 0 ? use(loadAreaLocator()) : undefined;
   const isAreaMode = locate !== undefined;
@@ -79,16 +80,31 @@ export const ExportPage = ({ records, range }: Props) => {
           </p>
         </div>
 
-        <Suspense fallback={<Spinner aria-label="エリアを判定中" className="self-center" />}>
-          <AreaSection
-            records={records}
-            selected={areaCodes}
-            onChange={(next) => {
-              setCopied(false);
-              setSearchParams({ area: next.length > 0 ? next : undefined });
-            }}
-          />
-        </Suspense>
+        <Disclosure isExpanded={isAreaOpen} onExpandedChange={setAreaOpen}>
+          <Disclosure.Heading>
+            <Button slot="trigger" variant="secondary">
+              <MapPinAreaIcon aria-hidden weight="bold" />
+              エリアで絞り込む
+              <Disclosure.Indicator />
+            </Button>
+          </Disclosure.Heading>
+          <Disclosure.Content>
+            <Disclosure.Body className="pt-4">
+              {isAreaOpen && (
+                <Suspense fallback={<Spinner aria-label="エリアを判定中" />}>
+                  <AreaSection
+                    records={records}
+                    selected={areaCodes}
+                    onChange={(next) => {
+                      setCopied(false);
+                      setSearchParams({ area: next.length > 0 ? next : undefined });
+                    }}
+                  />
+                </Suspense>
+              )}
+            </Disclosure.Body>
+          </Disclosure.Content>
+        </Disclosure>
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 flex w-full items-center justify-between gap-3 text-sm font-bold">
