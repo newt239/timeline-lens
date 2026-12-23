@@ -17,7 +17,7 @@ const activity = (start: number, end: number, lngs: number[], activityType: stri
     to: { lat: 35, lng: lngs.at(-1) ?? 0 },
   }) satisfies TimelineEntry;
 
-const square = (size: number) => ({ height: size, width: size });
+const square = (size: number) => ({ isSteady: true, viewport: { height: size, width: size } });
 
 test("移動を時刻順につなぎ、移動中の時間に沿って位置と距離を補間する", () => {
   const route = buildRoute([

@@ -27,10 +27,13 @@ const move = (day: number, hour: number, from: LatLng, to: LatLng): TimelineEntr
 
 const commute = (day: number) => [move(day, 8, HOME, WORK), move(day, 18, WORK, HOME)];
 
-const replay = (entries: TimelineEntry[]) => {
+const replay = (entries: TimelineEntry[], isSteady = true) => {
   const route = buildRoute(entries);
   const playback = planPlayback(route);
-  const camera = planCameraPath(route, playback, playback.durationMs, VIEWPORT);
+  const camera = planCameraPath(route, playback, playback.durationMs, {
+    isSteady,
+    viewport: VIEWPORT,
+  });
   const frames = Array.from({ length: 6001 }, (_, index) => {
     const progress = index / 6000;
     return { camera: camera(progress)!, position: positionAt(route, playback.pace(progress))! };
@@ -92,5 +95,20 @@ test("最後の全体表示では通ったところがすべて画面に収ま�
       expect(Math.abs(x)).toBeLessThanOrEqual(VIEWPORT.width / 2);
       expect(Math.abs(y)).toBeLessThanOrEqual(VIEWPORT.height / 2);
     }
+  }
+});
+
+test("揺れを抑えないときは現在地を常に中央に置き、倍率は抑えるときと同じにする", () => {
+  const entries = [
+    ...Array.from({ length: 20 }, (_, day) => commute(day)).flat(),
+    move(20, 8, HOME, { lat: 34.7, lng: 135.5 }),
+  ];
+  const steady = replay(entries).frames;
+  const centered = replay(entries, false).frames;
+  expect(centered.map(({ camera }) => camera.zoom)).toStrictEqual(
+    steady.map(({ camera }) => camera.zoom),
+  );
+  for (const { camera, position } of centered) {
+    expect(camera.center.lng).toBeCloseTo(position.point.lng, 9);
   }
 });

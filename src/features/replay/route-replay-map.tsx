@@ -24,6 +24,7 @@ type Props = {
   progress: number;
   playbackMs: number;
   follow: boolean;
+  isSteady: boolean;
   isThinned: boolean;
 };
 
@@ -128,6 +129,7 @@ export const RouteReplayMap = ({
   progress,
   playbackMs,
   follow,
+  isSteady,
   isThinned,
 }: Props) => {
   const [map, setMap] = useState<LeafletMap | null>(null);
@@ -212,8 +214,8 @@ export const RouteReplayMap = ({
 
   const { x: width, y: height } = map?.getSize() ?? { x: 0, y: 0 };
   const cameraPath = useMemo(
-    () => planCameraPath(route, playback, playbackMs, { height, width }),
-    [route, playback, playbackMs, width, height],
+    () => planCameraPath(route, playback, playbackMs, { isSteady, viewport: { height, width } }),
+    [route, playback, playbackMs, isSteady, width, height],
   );
 
   useEffect(() => {

@@ -24,6 +24,7 @@ type Size = { width: number; height: number };
 
 type VideoOptions = {
   route: Route;
+  isSteady: boolean;
   isThinned: boolean;
   playbackMs: number;
   aspect: VideoAspect;
@@ -88,9 +89,9 @@ const toScreen = (size: Size, view: View, x: number, y: number) => ({
   y: size.height / 2 + (y - view.centerY) * view.scale,
 });
 
-const planFrames = (route: Route, playbackMs: number, size: Size) => {
+const planFrames = (route: Route, playbackMs: number, size: Size, isSteady: boolean) => {
   const playback = planPlayback(route);
-  const cameraPath = planCameraPath(route, playback, playbackMs, size);
+  const cameraPath = planCameraPath(route, playback, playbackMs, { isSteady, viewport: size });
   const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
   const frames: { camera: Camera; position: RoutePosition }[] = [];
   for (let index = 0; index < moving; index += 1) {
@@ -352,6 +353,7 @@ const yieldToBrowser = async () =>
 
 export const recordReplayVideo = async ({
   route,
+  isSteady,
   isThinned,
   playbackMs,
   aspect,
@@ -375,7 +377,7 @@ export const recordReplayVideo = async ({
     throw new Error("このブラウザは動画の書き出しに対応していません。");
   }
 
-  const { frames, keys } = assignTileZooms(planFrames(route, playbackMs, size), size);
+  const { frames, keys } = assignTileZooms(planFrames(route, playbackMs, size, isSteady), size);
   const tiles = await loadTiles(keys, (ratio) => {
     onProgress({ phase: "tiles", ratio });
   });

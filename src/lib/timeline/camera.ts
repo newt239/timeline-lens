@@ -10,6 +10,8 @@ export type Camera = { center: LatLng; zoom: number };
 
 export type Viewport = { width: number; height: number };
 
+export type CameraOptions = { isSteady: boolean; viewport: Viewport };
+
 export type CameraPath = (progress: number) => Camera | undefined;
 
 const FRAMES_PER_SECOND = 60;
@@ -90,7 +92,7 @@ export const planCameraPath = (
   route: Route,
   { pace, segmentStarts }: Playback,
   playbackMs: number,
-  viewport: Viewport,
+  { isSteady, viewport }: CameraOptions,
 ): CameraPath => {
   if (route.segments.length === 0) {
     return () => {};
@@ -123,7 +125,7 @@ export const planCameraPath = (
     x: (viewport.width * AREA_REACH_RATIO) / 2 / pixels,
     y: (viewport.height * AREA_REACH_RATIO) / 2 / pixels,
   };
-  const areas = viewportPx > 0 ? planAreas(groundSamples, reach) : [];
+  const areas = isSteady && viewportPx > 0 ? planAreas(groundSamples, reach) : [];
   const legZooms = legs.map(({ segmentIndex }) => {
     const segment = route.segments[segmentIndex];
     return segment && isFlight(segment)

@@ -11,6 +11,7 @@ import {
   ToggleButtonGroup,
 } from "@heroui/react";
 import {
+  AnchorIcon,
   ArrowCounterClockwiseIcon,
   CrosshairIcon,
   FilmStripIcon,
@@ -50,6 +51,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
   const speedKey = SPEEDS.includes(speedParam) ? speedParam : "1";
   const speed = Number(speedKey);
   const follow = params.get("follow") !== "off";
+  const isSteady = params.get("steady") !== "off";
   const aspectParam = params.get("aspect");
   const aspect = isAspect(aspectParam) ? aspectParam : "16:9";
   const playbackMs = playback.durationMs / speed;
@@ -65,6 +67,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
     try {
       const blob = await recordReplayVideo({
         aspect,
+        isSteady,
         isThinned: !isDetailed,
         onProgress: setVideoProgress,
         playbackMs,
@@ -134,6 +137,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
           progress={progress}
           playbackMs={playbackMs}
           follow={follow}
+          isSteady={isSteady}
           isThinned={!isDetailed}
         />
         {position && (
@@ -212,6 +216,17 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
             }}
           >
             <CrosshairIcon aria-hidden weight="bold" />
+          </ToggleButton>
+          <ToggleButton
+            isIconOnly
+            size="sm"
+            aria-label="地図の揺れを抑える"
+            isSelected={isSteady}
+            onChange={(isSelected) => {
+              setSearchParams({ steady: isSelected ? undefined : "off" });
+            }}
+          >
+            <AnchorIcon aria-hidden weight="bold" />
           </ToggleButton>
         </section>
       </MapCard>
