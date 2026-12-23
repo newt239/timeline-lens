@@ -13,13 +13,13 @@ import { activityColor } from "#/lib/timeline/labels";
 
 import type { LatLng } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
-import type { Pace, Route, RoutePosition } from "#/lib/timeline/route";
+import type { Playback, Route, RoutePosition } from "#/lib/timeline/route";
 
 import type { LatLng as LeafletLatLng, LatLngTuple, Map as LeafletMap } from "leaflet";
 
 type Props = {
   route: Route;
-  pace: Pace;
+  playback: Playback;
   position: RoutePosition | undefined;
   progress: number;
   playbackMs: number;
@@ -123,7 +123,7 @@ const thinnedRenderers = () => ({
 
 export const RouteReplayMap = ({
   route,
-  pace,
+  playback,
   position,
   progress,
   playbackMs,
@@ -212,8 +212,8 @@ export const RouteReplayMap = ({
 
   const viewportPx = map ? Math.min(map.getSize().x, map.getSize().y) : 0;
   const cameraPath = useMemo(
-    () => planCameraPath(route, pace, playbackMs, viewportPx),
-    [route, pace, playbackMs, viewportPx],
+    () => planCameraPath(route, playback, playbackMs, viewportPx),
+    [route, playback, playbackMs, viewportPx],
   );
 
   useEffect(() => {

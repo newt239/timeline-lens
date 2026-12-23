@@ -2,13 +2,14 @@ import { haversineMeters } from "#/lib/geo";
 import { isFlight, isLongFlight, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
-import type { Pace, Route, RouteSegment } from "#/lib/timeline/route";
+import type { Pace, Playback, Route, RouteSegment } from "#/lib/timeline/route";
 
 export type Camera = { center: LatLng; zoom: number };
 
 export type CameraPath = (progress: number) => Camera | undefined;
 
-const SAMPLES_PER_SECOND = 60;
+const FRAMES_PER_SECOND = 60;
+const MAX_SAMPLES = 3600;
 const LOOK_AROUND_SECONDS = 0.8;
 const ZOOM_IN_LEVELS = 2;
 const MIN_ZOOM = 3;
@@ -78,25 +79,24 @@ type FlightZoom = { start: number; end: number; enter: number; cruise: number; e
 
 export const planCameraPath = (
   route: Route,
-  pace: Pace,
+  { pace, segmentStarts }: Playback,
   playbackMs: number,
   viewportPx: number,
 ): CameraPath => {
   if (route.segments.length === 0) {
     return () => {};
   }
-  const count = Math.max(2, Math.round((playbackMs / 1000) * SAMPLES_PER_SECOND) + 1);
+  const frameCount = Math.max(1, Math.round((playbackMs / 1000) * FRAMES_PER_SECOND));
+  const sampleCount = Math.min(MAX_SAMPLES, frameCount);
   const windowProgress = (LOOK_AROUND_SECONDS * 1000) / Math.max(1, playbackMs);
   const transitionProgress = ZOOM_TRANSITION_MS / Math.max(1, playbackMs);
-  const legs: { at: number; segmentIndex: number }[] = [];
+  const legs = segmentStarts
+    .map((at, segmentIndex) => ({ at, segmentIndex }))
+    .filter(({ at }, index) => (segmentStarts[index + 1] ?? 1) - at >= 1 / frameCount);
   const groundZooms: number[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const progress = index / (count - 1);
-    const segmentIndex = positionAt(route, pace(progress))?.segmentIndex ?? 0;
-    if (legs.at(-1)?.segmentIndex !== segmentIndex) {
-      legs.push({ at: progress, segmentIndex });
-    }
-    const segment = route.segments[segmentIndex];
+  for (let index = 0; index <= sampleCount; index += 1) {
+    const progress = index / sampleCount;
+    const segment = route.segments[positionAt(route, pace(progress))?.segmentIndex ?? 0];
     if (segment && !isFlight(segment)) {
       groundZooms.push(fitZoom(route, pace, progress, windowProgress, viewportPx));
     }

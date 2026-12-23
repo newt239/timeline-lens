@@ -86,14 +86,14 @@ const toScreen = (size: Size, view: View, x: number, y: number) => ({
 });
 
 const planFrames = (route: Route, playbackMs: number, size: Size) => {
-  const { pace } = planPlayback(route);
-  const cameraPath = planCameraPath(route, pace, playbackMs, Math.min(size.width, size.height));
+  const playback = planPlayback(route);
+  const cameraPath = planCameraPath(route, playback, playbackMs, Math.min(size.width, size.height));
   const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
   const count = moving + Math.round(END_HOLD_SECONDS * FPS);
   const frames: { camera: Camera; position: RoutePosition }[] = [];
   for (let index = 0; index < count; index += 1) {
     const progress = Math.min(index, moving - 1) / (moving - 1);
-    const position = positionAt(route, pace(progress));
+    const position = positionAt(route, playback.pace(progress));
     const camera = cameraPath(progress);
     if (position && camera) {
       frames.push({ camera, position });
@@ -136,7 +136,12 @@ const assignTileZooms = (frames: { camera: Camera; position: RoutePosition }[], 
       const frameBias = Number.isInteger(zoom) ? settledBias : transitionBias;
       return { ...frame, tileZoom: Math.max(0, Math.min(19, Math.round(zoom) - frameBias)) };
     });
-    const keys = new Set(planned.flatMap((frame) => frameTileKeys(size, frame)));
+    const keys = new Set<string>();
+    for (const frame of planned) {
+      for (const key of frameTileKeys(size, frame)) {
+        keys.add(key);
+      }
+    }
     if (keys.size <= MAX_TILES || settledBias >= MAX_TILE_BIAS) {
       return { frames: planned, keys: [...keys] };
     }

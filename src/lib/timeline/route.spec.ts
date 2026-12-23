@@ -101,8 +101,8 @@ test("移動がないときは軌跡を使い、どちらもなければ空に�
 test("移動が大きいルートほどズームを引き、再生中の倍率は一定に保ち、中心は現在地に合わせる", () => {
   const nearRoute = buildRoute([activity(0, 60_000, [139, 139.002], "WALKING")]);
   const farRoute = buildRoute([activity(0, 60_000, [139, 141], "IN_TRAIN")]);
-  const near = planCameraPath(nearRoute, planPlayback(nearRoute).pace, 30_000, 600)(0.5);
-  const far = planCameraPath(farRoute, planPlayback(farRoute).pace, 30_000, 600)(0.5);
+  const near = planCameraPath(nearRoute, planPlayback(nearRoute), 30_000, 600)(0.5);
+  const far = planCameraPath(farRoute, planPlayback(farRoute), 30_000, 600)(0.5);
   expect(near?.zoom ?? 0).toBeGreaterThan(far?.zoom ?? 0);
   expect(far?.center.lng).toBeCloseTo(140, 3);
 
@@ -110,7 +110,7 @@ test("移動が大きいルートほどズームを引き、再生中の倍率�
     activity(0, 60_000, [139, 139.001], "WALKING"),
     activity(60_000, 120_000, [139.001, 139.3], "IN_TRAIN"),
   ]);
-  const mixed = planCameraPath(mixedRoute, planPlayback(mixedRoute).pace, 30_000, 600);
+  const mixed = planCameraPath(mixedRoute, planPlayback(mixedRoute), 30_000, 600);
   const zooms = Array.from({ length: 301 }, (_, index) => mixed(index / 300)?.zoom ?? 0);
   expect(new Set(zooms).size).toBe(1);
   expect(Number.isInteger(zooms[0])).toBe(true);
@@ -135,20 +135,33 @@ test("移動距離の大きい区間ほど再生に時間をかけ、変化の�
   expect(pace(0.6)).toBeLessThan(100_000);
 });
 
-test("再生時間は1ヶ月までは1分で、範囲が長いほど長くする", () => {
+test("再生時間は1ヶ月までは1分で、それより長い期間は移動を記録した日数に比例して延ばす", () => {
   const DAY = 86_400_000;
-  const span = (days: number) =>
-    buildRoute([
-      activity(0, 1000, [139, 139.1], "WALKING"),
-      activity(days * DAY, days * DAY + 1000, [139.1, 139.2], "WALKING"),
-    ]);
+  const daily = (days: number) =>
+    buildRoute(
+      Array.from({ length: days }, (_, day) =>
+        activity(day * DAY, day * DAY + 1000, [139, 139.1], "IN_TRAIN"),
+      ),
+    );
+  expect(planPlayback(daily(1)).durationMs).toBeCloseTo(60_000, 3);
+  expect(planPlayback(daily(31)).durationMs).toBeCloseTo(60_000, 3);
+  expect(planPlayback(daily(310)).durationMs).toBeCloseTo(600_000, 3);
+  expect(planPlayback(daily(3100)).durationMs).toBeCloseTo(6_000_000, 3);
+});
 
-  expect(planPlayback(span(1)).durationMs).toBe(60_000);
-  expect(planPlayback(span(30)).durationMs).toBe(60_000);
-  const year = planPlayback(span(365)).durationMs;
-  const sevenYears = planPlayback(span(365 * 7)).durationMs;
-  expect(year).toBeGreaterThan(60_000);
-  expect(sevenYears).toBeGreaterThan(year * 2);
+test("長い期間でも飛行機の時間は延ばさず、地上の移動だけを延ばす", () => {
+  const DAY = 86_400_000;
+  const days = 310;
+  const route = buildRoute(
+    Array.from({ length: days }, (_, day) =>
+      day === 100
+        ? activity(day * DAY, day * DAY + 40_000_000, [139, 10], "FLYING")
+        : activity(day * DAY, day * DAY + 3_600_000, [139, 139.1], "IN_TRAIN"),
+    ),
+  );
+  const { durationMs, segmentStarts } = planPlayback(route);
+  expect(((segmentStarts[101] ?? 0) - (segmentStarts[100] ?? 0)) * durationMs).toBeCloseTo(3000, 3);
+  expect(durationMs).toBeGreaterThan(560_000);
 });
 
 test("長距離の飛行機は3秒以内で再生し、地上の移動があっても全体を短くする", () => {
@@ -187,8 +200,9 @@ const flightCamera = (lng: number) => {
     activity(HOUR, 3 * HOUR, [139.2, lng], "FLYING"),
     activity(3 * HOUR, 4 * HOUR, [lng, lng + 0.2], "IN_TRAIN"),
   ]);
-  const { durationMs, pace } = planPlayback(route);
-  const camera = planCameraPath(route, pace, durationMs, 600);
+  const playback = planPlayback(route);
+  const { durationMs, pace } = playback;
+  const camera = planCameraPath(route, playback, durationMs, 600);
   const frames = Array.from({ length: Math.round(durationMs / 10) + 1 }, (_, index) => {
     const progress = Math.min(1, (index * 10) / durationMs);
     return {
@@ -229,8 +243,9 @@ test("1秒に満たない飛行機でも倍率が飛ばない", () => {
     activity(DAY, DAY + 1000, [139, 139.5], "FLYING"),
     activity(2 * DAY, 3 * DAY, [139.5, 100], "IN_TRAIN"),
   ]);
-  const { durationMs, pace } = planPlayback(route);
-  const camera = planCameraPath(route, pace, durationMs / 4, 2000);
+  const playback = planPlayback(route);
+  const { durationMs } = playback;
+  const camera = planCameraPath(route, playback, durationMs / 4, 2000);
   const zooms = Array.from({ length: 10_001 }, (_, index) => camera(index / 10_000)?.zoom ?? 0);
   const steps = zooms.slice(1).map((zoom, index) => Math.abs(zoom - (zooms[index] ?? 0)));
   expect(Math.max(...steps)).toBeLessThan(0.1);
@@ -244,8 +259,9 @@ test("飛行機が続くときは間で地上の倍率に戻さない", () => {
     activity(10 * HOUR, 18 * HOUR, [60, -20], "FLYING"),
     activity(19 * HOUR, 20 * HOUR, [-20, -20.2], "IN_TRAIN"),
   ]);
-  const { durationMs, pace } = planPlayback(route);
-  const camera = planCameraPath(route, pace, durationMs, 600);
+  const playback = planPlayback(route);
+  const { durationMs } = playback;
+  const camera = planCameraPath(route, playback, durationMs, 600);
   const zooms = Array.from({ length: 3001 }, (_, index) => camera(index / 3000)?.zoom ?? 0);
   const lowest = Math.min(...zooms);
   const cruising = zooms.slice(zooms.indexOf(lowest), zooms.lastIndexOf(lowest) + 1);

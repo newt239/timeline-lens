@@ -131,6 +131,9 @@ const baseDuration = (route: Route) => {
   return BASE_PLAYBACK_MS * Math.max(1, Math.sqrt(days / BASE_SPAN_DAYS));
 };
 
+const recordedDays = (route: Route) =>
+  new Set(route.segments.map(({ times }) => Math.floor((times[0] ?? 0) / DAY_MS))).size;
+
 const lerp = (from: number, to: number, ratio: number) => from + (to - from) * ratio;
 
 export const positionAt = (route: Route, clock: number): RoutePosition | undefined => {
@@ -175,7 +178,7 @@ const TIME_WEIGHT = 0.1;
 
 export type Pace = (progress: number) => number;
 
-export type Playback = { durationMs: number; pace: Pace };
+export type Playback = { durationMs: number; pace: Pace; segmentStarts: number[] };
 
 const LONG_FLIGHT_METERS = 2_000_000;
 const LONG_FLIGHT_MS = 3000;
@@ -221,27 +224,43 @@ export const planPlayback = (route: Route): Playback => {
   });
 
   let longMs = 0;
-  let otherMs = 0;
-  for (const { isLong, ms } of plans) {
+  let savedMs = 0;
+  let shortFlightMs = 0;
+  let groundMs = 0;
+  for (const { isFlying, isLong, ms } of plans) {
     if (isLong) {
       longMs += Math.min(ms, LONG_FLIGHT_MS);
+      savedMs += Math.max(0, ms - LONG_FLIGHT_MS);
+    } else if (isFlying) {
+      shortFlightMs += ms;
     } else {
-      otherMs += ms;
+      groundMs += ms;
     }
   }
+  const otherMs = shortFlightMs + groundMs;
   const otherScale =
     otherMs > 0 ? Math.max(1, (baseMs * MIN_DURATION_RATIO - longMs) / otherMs) : 1;
+  const fullMs =
+    (BASE_PLAYBACK_MS * recordedDays(route)) / BASE_SPAN_DAYS -
+    Math.min(savedMs, BASE_PLAYBACK_MS * MIN_DURATION_RATIO);
+  const groundScale =
+    groundMs > 0
+      ? Math.max(otherScale, (fullMs - longMs - shortFlightMs * otherScale) / groundMs)
+      : 1;
 
   const clocks = route.segments.flatMap((segment) => segment.clocks);
   const times: number[] = [];
+  const starts: number[] = [];
   const flights: { start: number; end: number }[] = [];
   let durationMs = 0;
   for (const { isFlying, isLong, ms, offsets } of plans) {
-    const scale = isLong ? Math.min(1, LONG_FLIGHT_MS / ms) : otherScale;
+    const flightScale = isLong ? Math.min(1, LONG_FLIGHT_MS / ms) : otherScale;
+    const scale = isFlying ? flightScale : groundScale;
     for (const offset of offsets) {
       times.push(durationMs + offset * scale);
     }
     const start = durationMs;
+    starts.push(start);
     durationMs += ms * scale;
     if (isFlying && ms > 0) {
       flights.push({ end: durationMs, start });
@@ -269,5 +288,9 @@ export const planPlayback = (route: Route): Playback => {
       (target - fromTime) / (toTime - fromTime),
     );
   };
-  return { durationMs, pace };
+  return {
+    durationMs,
+    pace,
+    segmentStarts: starts.map((start) => start / Math.max(1, durationMs)),
+  };
 };

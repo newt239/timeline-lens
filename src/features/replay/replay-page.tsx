@@ -44,7 +44,7 @@ type Props = { entries: TimelineEntry[]; isDetailed: boolean };
 
 export const ReplayPage = ({ entries, isDetailed }: Props) => {
   const route = useMemo(() => buildRoute(entries), [entries]);
-  const { durationMs, pace } = useMemo(() => planPlayback(route), [route]);
+  const playback = useMemo(() => planPlayback(route), [route]);
   const params = useSearchParams();
   const speedParam = params.get("speed") ?? "1";
   const speedKey = SPEEDS.includes(speedParam) ? speedParam : "1";
@@ -52,7 +52,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
   const follow = params.get("follow") !== "off";
   const aspectParam = params.get("aspect");
   const aspect = isAspect(aspectParam) ? aspectParam : "16:9";
-  const playbackMs = durationMs / speed;
+  const playbackMs = playback.durationMs / speed;
   const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [videoProgress, setVideoProgress] = useState<VideoProgress>();
@@ -103,7 +103,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
     };
   }, [isPlaying, playbackMs]);
 
-  const position = positionAt(route, pace(progress));
+  const position = positionAt(route, playback.pace(progress));
 
   if (route.segments.length === 0) {
     return (
@@ -129,7 +129,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
       <MapCard label="地図">
         <RouteReplayMap
           route={route}
-          pace={pace}
+          playback={playback}
           position={position}
           progress={progress}
           playbackMs={playbackMs}
