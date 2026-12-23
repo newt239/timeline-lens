@@ -180,12 +180,19 @@ export type Playback = { durationMs: number; pace: Pace };
 const LONG_FLIGHT_METERS = 2_000_000;
 const LONG_FLIGHT_MS = 5000;
 const MIN_DURATION_RATIO = 0.5;
+const TAKEOFF_MS = 1000;
 
 export const isFlight = (segment: RouteSegment) => segment.activityType === "FLYING";
 
 const isLongFlight = (segment: RouteSegment) =>
   isFlight(segment) &&
   (segment.distances.at(-1) ?? 0) - (segment.distances[0] ?? 0) >= LONG_FLIGHT_METERS;
+
+const accelerate = (elapsed: number, duration: number) => {
+  const takeoff = Math.min(TAKEOFF_MS, duration / 2);
+  const traveled = elapsed < takeoff ? elapsed ** 2 / (2 * takeoff) : elapsed - takeoff / 2;
+  return (traveled * duration) / (duration - takeoff / 2);
+};
 
 export const planPlayback = (route: Route): Playback => {
   const baseMs = baseDuration(route);
@@ -199,7 +206,12 @@ export const planPlayback = (route: Route): Playback => {
     );
     const start = elapsed[0] ?? 0;
     const offsets = elapsed.map((ms) => ms - start);
-    return { isLong: isLongFlight(segment), ms: offsets.at(-1) ?? 0, offsets };
+    return {
+      isFlying: isFlight(segment),
+      isLong: isLongFlight(segment),
+      ms: offsets.at(-1) ?? 0,
+      offsets,
+    };
   });
 
   let longMs = 0;
@@ -216,17 +228,26 @@ export const planPlayback = (route: Route): Playback => {
 
   const clocks = route.segments.flatMap((segment) => segment.clocks);
   const times: number[] = [];
+  const flights: { start: number; end: number }[] = [];
   let durationMs = 0;
-  for (const { isLong, ms, offsets } of plans) {
+  for (const { isFlying, isLong, ms, offsets } of plans) {
     const scale = isLong ? Math.min(1, LONG_FLIGHT_MS / ms) : otherScale;
     for (const offset of offsets) {
       times.push(durationMs + offset * scale);
     }
+    const start = durationMs;
     durationMs += ms * scale;
+    if (isFlying && ms > 0) {
+      flights.push({ end: durationMs, start });
+    }
   }
 
   const pace: Pace = (progress) => {
-    const target = Math.min(1, Math.max(0, progress)) * durationMs;
+    const elapsed = Math.min(1, Math.max(0, progress)) * durationMs;
+    const flight = flights.find(({ start, end }) => start < elapsed && elapsed < end);
+    const target = flight
+      ? flight.start + accelerate(elapsed - flight.start, flight.end - flight.start)
+      : elapsed;
     const index = firstIndexAtOrAbove(times, target);
     const toTime = times[index];
     const fromTime = times[index - 1];

@@ -71,7 +71,7 @@ const flightZoom = ({ distances, points }: RouteSegment, viewportPx: number) => 
 
 const easeInOut = (ratio: number) => ratio * ratio * (3 - 2 * ratio);
 
-type FlightSpan = { start: number; end: number; zoom: number };
+type ZoomChange = { at: number; from: number; to: number };
 
 export const planCameraPath = (
   route: Route,
@@ -85,41 +85,41 @@ export const planCameraPath = (
   const count = Math.max(2, Math.round((playbackMs / 1000) * SAMPLES_PER_SECOND) + 1);
   const windowProgress = (LOOK_AROUND_SECONDS * 1000) / Math.max(1, playbackMs);
   const transitionProgress = ZOOM_TRANSITION_MS / Math.max(1, playbackMs);
-  const flights = new Map<number, FlightSpan>();
+  const legs: { at: number; segmentIndex: number }[] = [];
   const groundZooms: number[] = [];
   for (let index = 0; index < count; index += 1) {
     const progress = index / (count - 1);
     const segmentIndex = positionAt(route, pace(progress))?.segmentIndex ?? 0;
+    if (legs.at(-1)?.segmentIndex !== segmentIndex) {
+      legs.push({ at: progress, segmentIndex });
+    }
     const segment = route.segments[segmentIndex];
-    if (segment && isFlight(segment)) {
-      const flight = flights.get(segmentIndex);
-      if (flight) {
-        flight.end = progress;
-      } else {
-        flights.set(segmentIndex, {
-          end: progress,
-          start: progress,
-          zoom: flightZoom(segment, viewportPx),
-        });
-      }
-    } else {
+    if (segment && !isFlight(segment)) {
       groundZooms.push(fitZoom(route, pace, progress, windowProgress, viewportPx));
     }
   }
   const groundZoom = Math.min(MAX_ZOOM, Math.floor(median(groundZooms)) + ZOOM_IN_LEVELS);
-  const spans = [...flights.values()].filter((flight) => flight.zoom < groundZoom);
+  const changes: ZoomChange[] = [];
 
   const zoomAt = (progress: number) => {
-    let zoom = groundZoom;
-    for (const flight of spans) {
-      const gap = Math.max(0, flight.start - progress, progress - flight.end);
-      if (gap < transitionProgress) {
-        const eased = easeInOut(gap / transitionProgress);
-        zoom = Math.min(zoom, flight.zoom + (groundZoom - flight.zoom) * eased);
-      }
+    const change = changes.findLast(({ at }) => at <= progress) ?? changes[0];
+    if (!change) {
+      return groundZoom;
     }
-    return zoom;
+    const ratio = Math.min(1, Math.max(0, (progress - change.at) / transitionProgress));
+    return change.from + (change.to - change.from) * easeInOut(ratio);
   };
+
+  for (const { at, segmentIndex } of legs) {
+    const segment = route.segments[segmentIndex];
+    const to =
+      segment && isFlight(segment)
+        ? Math.min(groundZoom, flightZoom(segment, viewportPx))
+        : groundZoom;
+    if (changes.at(-1)?.to !== to) {
+      changes.push({ at, from: changes.length > 0 ? zoomAt(at) : to, to });
+    }
+  }
 
   return (progress) => {
     const position = positionAt(route, pace(progress));

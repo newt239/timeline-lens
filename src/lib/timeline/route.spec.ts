@@ -196,7 +196,7 @@ const flightCamera = (lng: number) => {
       zoom: camera(progress)?.zoom ?? 0,
     };
   });
-  return { flying: frames.find(({ type }) => type === "FLYING")?.zoom ?? 0, frames };
+  return { flying: frames.findLast(({ type }) => type === "FLYING")?.zoom ?? 0, frames };
 };
 
 test("飛行機の移動距離が長いほど倍率を引く", () => {
@@ -204,7 +204,7 @@ test("飛行機の移動距離が長いほど倍率を引く", () => {
   expect(levels).toStrictEqual([6, 5, 4, 3]);
 });
 
-test("飛行機の前後では1秒かけてなめらかに倍率を変える", () => {
+test("飛行機の移動が始まってから1秒かけて倍率を引き、着陸してから1秒かけて戻す", () => {
   const { frames, flying } = flightCamera(10);
   const zooms = frames.map(({ zoom }) => zoom);
   const ground = Math.max(...zooms);
@@ -212,7 +212,25 @@ test("飛行機の前後では1秒かけてなめらかに倍率を変える", (
   expect(Math.max(...steps)).toBeLessThan((ground - flying) * 0.02);
 
   const takeoff = frames.findIndex(({ type }) => type === "FLYING");
-  const lastGround = zooms.slice(0, takeoff).lastIndexOf(ground);
-  expect((takeoff - lastGround) * 10).toBeGreaterThan(900);
-  expect((takeoff - lastGround) * 10).toBeLessThan(1100);
+  const landing = frames.findLastIndex(({ type }) => type === "FLYING") + 1;
+  expect(new Set(zooms.slice(0, takeoff))).toStrictEqual(new Set([ground]));
+  expect(zooms[takeoff + 50]).toBeLessThan(ground);
+  expect(zooms[takeoff + 50]).toBeGreaterThan(flying);
+  expect(new Set(zooms.slice(takeoff + 102, landing))).toStrictEqual(new Set([flying]));
+  expect(zooms[landing + 50]).toBeGreaterThan(flying);
+  expect(zooms[landing + 102]).toBe(ground);
+});
+
+test("1秒に満たない飛行機でも倍率が飛ばない", () => {
+  const DAY = 86_400_000;
+  const route = buildRoute([
+    activity(0, DAY, [100, 139], "IN_TRAIN"),
+    activity(DAY, DAY + 1000, [139, 139.5], "FLYING"),
+    activity(2 * DAY, 3 * DAY, [139.5, 100], "IN_TRAIN"),
+  ]);
+  const { durationMs, pace } = planPlayback(route);
+  const camera = planCameraPath(route, pace, durationMs / 4, 2000);
+  const zooms = Array.from({ length: 10_001 }, (_, index) => camera(index / 10_000)?.zoom ?? 0);
+  const steps = zooms.slice(1).map((zoom, index) => Math.abs(zoom - (zooms[index] ?? 0)));
+  expect(Math.max(...steps)).toBeLessThan(0.1);
 });
