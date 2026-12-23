@@ -180,7 +180,7 @@ export type Playback = { durationMs: number; pace: Pace };
 const LONG_FLIGHT_METERS = 2_000_000;
 const LONG_FLIGHT_MS = 3000;
 const MIN_DURATION_RATIO = 0.5;
-const TAKEOFF_MS = 1000;
+const FLIGHT_RAMP_MS = 1000;
 
 export const isFlight = (segment: RouteSegment) => segment.activityType === "FLYING";
 
@@ -188,10 +188,16 @@ export const isLongFlight = (segment: RouteSegment) =>
   isFlight(segment) &&
   (segment.distances.at(-1) ?? 0) - (segment.distances[0] ?? 0) >= LONG_FLIGHT_METERS;
 
-const accelerate = (elapsed: number, duration: number) => {
-  const takeoff = Math.min(TAKEOFF_MS, duration / 2);
-  const traveled = elapsed < takeoff ? elapsed ** 2 / (2 * takeoff) : elapsed - takeoff / 2;
-  return (traveled * duration) / (duration - takeoff / 2);
+const easeFlight = (elapsed: number, duration: number) => {
+  const ramp = Math.min(FLIGHT_RAMP_MS, duration / 2);
+  const remaining = duration - elapsed;
+  let traveled = elapsed - ramp / 2;
+  if (elapsed < ramp) {
+    traveled = elapsed ** 2 / (2 * ramp);
+  } else if (remaining < ramp) {
+    traveled = duration - ramp - remaining ** 2 / (2 * ramp);
+  }
+  return (traveled * duration) / (duration - ramp);
 };
 
 export const planPlayback = (route: Route): Playback => {
@@ -246,7 +252,7 @@ export const planPlayback = (route: Route): Playback => {
     const elapsed = Math.min(1, Math.max(0, progress)) * durationMs;
     const flight = flights.find(({ start, end }) => start < elapsed && elapsed < end);
     const target = flight
-      ? flight.start + accelerate(elapsed - flight.start, flight.end - flight.start)
+      ? flight.start + easeFlight(elapsed - flight.start, flight.end - flight.start)
       : elapsed;
     const index = firstIndexAtOrAbove(times, target);
     const toTime = times[index];

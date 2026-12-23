@@ -196,7 +196,7 @@ const flightCamera = (lng: number) => {
       zoom: camera(progress)?.zoom ?? 0,
     };
   });
-  return { flying: frames.findLast(({ type }) => type === "FLYING")?.zoom ?? 0, frames };
+  return { flying: Math.min(...frames.map(({ zoom }) => zoom)), frames };
 };
 
 test("飛行機の移動距離が長いほど倍率を引く", () => {
@@ -204,7 +204,7 @@ test("飛行機の移動距離が長いほど倍率を引く", () => {
   expect(levels).toStrictEqual([6, 5, 4]);
 });
 
-test("飛行機の移動が始まってから1秒かけて倍率を引き、着陸してから1秒かけて戻す", () => {
+test("飛行機の移動が始まってから1秒かけて倍率を引き、着陸までの1秒で戻し終える", () => {
   const { frames, flying } = flightCamera(10);
   const zooms = frames.map(({ zoom }) => zoom);
   const ground = Math.max(...zooms);
@@ -216,9 +216,10 @@ test("飛行機の移動が始まってから1秒かけて倍率を引き、着�
   expect(new Set(zooms.slice(0, takeoff))).toStrictEqual(new Set([ground]));
   expect(zooms[takeoff + 50]).toBeLessThan(ground);
   expect(zooms[takeoff + 50]).toBeGreaterThan(flying);
-  expect(new Set(zooms.slice(takeoff + 102, landing))).toStrictEqual(new Set([flying]));
-  expect(zooms[landing + 50]).toBeGreaterThan(flying);
-  expect(zooms[landing + 102]).toBe(ground);
+  expect(new Set(zooms.slice(takeoff + 102, landing - 102))).toStrictEqual(new Set([flying]));
+  expect(zooms[landing - 50]).toBeGreaterThan(flying);
+  expect(zooms[landing - 50]).toBeLessThan(ground);
+  expect(new Set(zooms.slice(landing + 2))).toStrictEqual(new Set([ground]));
 });
 
 test("1秒に満たない飛行機でも倍率が飛ばない", () => {
@@ -233,4 +234,21 @@ test("1秒に満たない飛行機でも倍率が飛ばない", () => {
   const zooms = Array.from({ length: 10_001 }, (_, index) => camera(index / 10_000)?.zoom ?? 0);
   const steps = zooms.slice(1).map((zoom, index) => Math.abs(zoom - (zooms[index] ?? 0)));
   expect(Math.max(...steps)).toBeLessThan(0.1);
+});
+
+test("飛行機が続くときは間で地上の倍率に戻さない", () => {
+  const HOUR = 3_600_000;
+  const route = buildRoute([
+    activity(0, HOUR, [139, 139.2], "IN_TRAIN"),
+    activity(HOUR, 9 * HOUR, [139.2, 60], "FLYING"),
+    activity(10 * HOUR, 18 * HOUR, [60, -20], "FLYING"),
+    activity(19 * HOUR, 20 * HOUR, [-20, -20.2], "IN_TRAIN"),
+  ]);
+  const { durationMs, pace } = planPlayback(route);
+  const camera = planCameraPath(route, pace, durationMs, 600);
+  const zooms = Array.from({ length: 3001 }, (_, index) => camera(index / 3000)?.zoom ?? 0);
+  const lowest = Math.min(...zooms);
+  const cruising = zooms.slice(zooms.indexOf(lowest), zooms.lastIndexOf(lowest) + 1);
+  expect(new Set(cruising)).toStrictEqual(new Set([lowest]));
+  expect((cruising.length / 3000) * durationMs).toBeGreaterThan(3500);
 });

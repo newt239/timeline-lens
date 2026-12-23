@@ -74,7 +74,7 @@ const flightZoom = (segment: RouteSegment, viewportPx: number) => {
 
 const easeInOut = (ratio: number) => ratio * ratio * (3 - 2 * ratio);
 
-type ZoomChange = { at: number; from: number; to: number };
+type FlightZoom = { start: number; end: number; enter: number; cruise: number; exit: number };
 
 export const planCameraPath = (
   route: Route,
@@ -102,27 +102,40 @@ export const planCameraPath = (
     }
   }
   const groundZoom = Math.min(MAX_ZOOM, Math.floor(median(groundZooms)) + ZOOM_IN_LEVELS);
-  const changes: ZoomChange[] = [];
+  const legZooms = legs.map(({ segmentIndex }) => {
+    const segment = route.segments[segmentIndex];
+    return segment && isFlight(segment)
+      ? Math.min(groundZoom, flightZoom(segment, viewportPx))
+      : groundZoom;
+  });
+  const flights = legs.flatMap(({ at, segmentIndex }, index): FlightZoom[] => {
+    const segment = route.segments[segmentIndex];
+    if (!segment || !isFlight(segment)) {
+      return [];
+    }
+    const level = legZooms[index] ?? groundZoom;
+    const outside = groundZooms.length > 0 ? groundZoom : level;
+    const enter = Math.max(level, legZooms[index - 1] ?? outside);
+    const exit = Math.max(level, legZooms[index + 1] ?? outside);
+    const end = legs[index + 1]?.at ?? 1;
+    const depth = Math.min(1, (end - at) / transitionProgress);
+    const cruise = level + (Math.min(enter, exit) - level) * (1 - depth);
+    return [{ cruise, end, enter, exit, start: at }];
+  });
 
   const zoomAt = (progress: number) => {
-    const change = changes.findLast(({ at }) => at <= progress) ?? changes[0];
-    if (!change) {
+    const flight = flights.find(({ start, end }) => start <= progress && progress <= end);
+    if (!flight) {
       return groundZoom;
     }
-    const ratio = Math.min(1, Math.max(0, (progress - change.at) / transitionProgress));
-    return change.from + (change.to - change.from) * easeInOut(ratio);
+    const { cruise, end, enter, exit, start } = flight;
+    const isLeaving = progress - start < end - progress;
+    const edge = isLeaving ? enter : exit;
+    const gap = isLeaving ? progress - start : end - progress;
+    const length = Math.min(transitionProgress, (end - start) / 2);
+    const ratio = length > 0 ? Math.min(1, gap / length) : 0;
+    return edge + (cruise - edge) * easeInOut(ratio);
   };
-
-  for (const { at, segmentIndex } of legs) {
-    const segment = route.segments[segmentIndex];
-    const to =
-      segment && isFlight(segment)
-        ? Math.min(groundZoom, flightZoom(segment, viewportPx))
-        : groundZoom;
-    if (changes.at(-1)?.to !== to) {
-      changes.push({ at, from: changes.length > 0 ? zoomAt(at) : to, to });
-    }
-  }
 
   return (progress) => {
     const position = positionAt(route, pace(progress));
