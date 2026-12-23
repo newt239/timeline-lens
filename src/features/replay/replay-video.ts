@@ -1,8 +1,8 @@
-import { formatDate, formatDistance, formatTime } from "#/lib/date";
+import { createReplayCard } from "#/features/replay/replay-card";
 import { toWorld } from "#/lib/geo";
 import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath } from "#/lib/timeline/camera";
-import { activityColor, activityLabel } from "#/lib/timeline/labels";
+import { activityColor } from "#/lib/timeline/labels";
 import { planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng, WorldPoint } from "#/lib/geo";
@@ -33,10 +33,11 @@ type VideoOptions = {
 const FPS = 60;
 const END_HOLD_SECONDS = 1;
 const TILE_SIZE = 256;
-const MAX_TILES = 500;
+const MAX_TILES = 3000;
+const BACKDROP_LEVELS = 3;
+const MIN_TRANSITION_BIAS = 1;
 const MAX_TILE_BIAS = 3;
 const MIN_POINT_GAP_PX = 1.5;
-const FONT_FAMILY = "system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
 
 export const CAN_EXPORT_VIDEO = typeof VideoEncoder !== "undefined";
 
@@ -122,13 +123,15 @@ const tileKeysAt = (size: Size, camera: Camera, tileZoom: number) => {
   return keys;
 };
 
+const backdropZoom = (tileZoom: number) => Math.max(0, tileZoom - BACKDROP_LEVELS);
+
 const frameTileKeys = (size: Size, { camera, tileZoom }: Pick<Frame, "camera" | "tileZoom">) => [
-  ...(tileZoom > 0 ? tileKeysAt(size, camera, tileZoom - 1) : []),
+  ...tileKeysAt(size, camera, backdropZoom(tileZoom)),
   ...tileKeysAt(size, camera, tileZoom),
 ];
 
 const assignTileZooms = (frames: { camera: Camera; position: RoutePosition }[], size: Size) => {
-  for (let bias = 0; ; bias += 1) {
+  for (let bias = MIN_TRANSITION_BIAS; ; bias += 1) {
     const settledBias = Math.max(0, bias - MAX_TILE_BIAS);
     const transitionBias = Math.min(MAX_TILE_BIAS, bias);
     const planned = frames.map((frame) => {
@@ -252,15 +255,14 @@ const drawFrame = (
   strokes: ProjectedSegment[][],
   frame: Frame,
   tiles: Map<string, HTMLImageElement>,
+  drawCard: ReturnType<typeof createReplayCard>,
 ) => {
   const { camera, position, tileZoom } = frame;
   const view = viewOf(camera);
 
   context.fillStyle = "#e9ecef";
   context.fillRect(0, 0, size.width, size.height);
-  if (tileZoom > 0) {
-    drawTiles(context, size, view, camera, tileZoom - 1, tiles);
-  }
+  drawTiles(context, size, view, camera, backdropZoom(tileZoom), tiles);
   drawTiles(context, size, view, camera, tileZoom, tiles);
 
   context.lineCap = "round";
@@ -309,22 +311,7 @@ const drawFrame = (
   context.strokeStyle = "#ffffff";
   context.stroke();
 
-  const title = `${formatDate(position.time)} ${formatTime(position.time)}`;
-  const detail = `${activityLabel(position.activityType)}  ${formatDistance(position.distance)}`;
-  context.font = `bold 34px ${FONT_FAMILY}`;
-  const titleWidth = context.measureText(title).width;
-  context.font = `bold 24px ${FONT_FAMILY}`;
-  const detailWidth = context.measureText(detail).width;
-  context.beginPath();
-  context.roundRect(28, 28, Math.max(titleWidth, detailWidth) + 48, 112, 20);
-  context.fillStyle = "rgba(255, 255, 255, 0.92)";
-  context.fill();
-  context.fillStyle = "#212529";
-  context.textBaseline = "top";
-  context.font = `bold 34px ${FONT_FAMILY}`;
-  context.fillText(title, 52, 46);
-  context.font = `bold 24px ${FONT_FAMILY}`;
-  context.fillText(detail, 52, 94);
+  drawCard(context, position);
 
   const attribution = "© OpenStreetMap contributors";
   context.font = "14px system-ui, -apple-system, sans-serif";
@@ -332,6 +319,7 @@ const drawFrame = (
   context.fillStyle = "rgba(255, 255, 255, 0.8)";
   context.fillRect(size.width - attributionWidth - 16, size.height - 24, attributionWidth + 16, 24);
   context.fillStyle = "#212529";
+  context.textBaseline = "top";
   context.fillText(attribution, size.width - attributionWidth - 8, size.height - 19);
 };
 
@@ -377,6 +365,8 @@ export const recordReplayVideo = async ({
   });
 
   const canvas = document.createElement("canvas");
+  canvas.className = "tabular-nums";
+  canvas.hidden = true;
   canvas.width = size.width;
   canvas.height = size.height;
   const context = canvas.getContext("2d", { alpha: false });
@@ -391,13 +381,15 @@ export const recordReplayVideo = async ({
   const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: FPS });
   const segments = projectSegments(route);
+  const drawCard = createReplayCard(route.segments.map(({ activityType }) => activityType));
   const closestZoom = frames.reduce((zoom, { camera }) => Math.max(zoom, camera.zoom), 0);
   const strokes = projectStrokes(route, segments, isThinned ? closestZoom : undefined);
+  document.body.append(canvas);
   try {
     await output.start();
     let yieldedAt = performance.now();
     for (const [index, frame] of frames.entries()) {
-      drawFrame(context, size, segments, strokes, frame, tiles);
+      drawFrame(context, size, segments, strokes, frame, tiles, drawCard);
       await source.add(index / FPS, 1 / FPS);
       if (performance.now() - yieldedAt > 50) {
         onProgress({ phase: "record", ratio: (index + 1) / frames.length });
@@ -409,6 +401,8 @@ export const recordReplayVideo = async ({
   } catch (error) {
     await output.cancel();
     throw error;
+  } finally {
+    canvas.remove();
   }
   const { buffer } = output.target;
   if (!buffer) {
