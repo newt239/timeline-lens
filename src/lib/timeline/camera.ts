@@ -1,10 +1,14 @@
-import { haversineMeters } from "#/lib/geo";
+import { fromWorld, haversineMeters, toWorld } from "#/lib/geo";
+import { holdArea, planAreas } from "#/lib/timeline/areas";
 import { isFlight, isLongFlight, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
+import type { AreaSample } from "#/lib/timeline/areas";
 import type { Pace, Playback, Route, RouteSegment } from "#/lib/timeline/route";
 
 export type Camera = { center: LatLng; zoom: number };
+
+export type Viewport = { width: number; height: number };
 
 export type CameraPath = (progress: number) => Camera | undefined;
 
@@ -17,6 +21,11 @@ const MAX_ZOOM = 17;
 const ZOOM_TRANSITION_MS = 1000;
 const FLIGHT_VIEWPORT_RATIO = 0.8;
 const LONG_FLIGHT_ZOOM_IN_LEVELS = 1;
+const TILE_SIZE = 256;
+const DAY_MS = 86_400_000;
+const AREA_REACH_RATIO = 0.75;
+const OVERVIEW_VIEWPORT_RATIO = 0.85;
+const MIN_OVERVIEW_ZOOM = 1;
 const EQUATOR_METERS_PER_PIXEL = 156_543.033_92;
 
 const median = (values: number[]) => {
@@ -81,11 +90,12 @@ export const planCameraPath = (
   route: Route,
   { pace, segmentStarts }: Playback,
   playbackMs: number,
-  viewportPx: number,
+  viewport: Viewport,
 ): CameraPath => {
   if (route.segments.length === 0) {
     return () => {};
   }
+  const viewportPx = Math.min(viewport.width, viewport.height);
   const frameCount = Math.max(1, Math.round((playbackMs / 1000) * FRAMES_PER_SECOND));
   const sampleCount = Math.min(MAX_SAMPLES, frameCount);
   const windowProgress = (LOOK_AROUND_SECONDS * 1000) / Math.max(1, playbackMs);
@@ -94,14 +104,26 @@ export const planCameraPath = (
     .map((at, segmentIndex) => ({ at, segmentIndex }))
     .filter(({ at }, index) => (segmentStarts[index + 1] ?? 1) - at >= 1 / frameCount);
   const groundZooms: number[] = [];
+  const groundSamples: AreaSample[] = [];
   for (let index = 0; index <= sampleCount; index += 1) {
     const progress = index / sampleCount;
-    const segment = route.segments[positionAt(route, pace(progress))?.segmentIndex ?? 0];
+    const position = positionAt(route, pace(progress));
+    const segment = position && route.segments[position.segmentIndex];
     if (segment && !isFlight(segment)) {
+      groundSamples.push({
+        day: Math.floor(position.time / DAY_MS),
+        point: toWorld(position.point),
+      });
       groundZooms.push(fitZoom(route, pace, progress, windowProgress, viewportPx));
     }
   }
   const groundZoom = Math.min(MAX_ZOOM, Math.floor(median(groundZooms)) + ZOOM_IN_LEVELS);
+  const pixels = TILE_SIZE * 2 ** groundZoom;
+  const reach = {
+    x: (viewport.width * AREA_REACH_RATIO) / 2 / pixels,
+    y: (viewport.height * AREA_REACH_RATIO) / 2 / pixels,
+  };
+  const areas = viewportPx > 0 ? planAreas(groundSamples, reach) : [];
   const legZooms = legs.map(({ segmentIndex }) => {
     const segment = route.segments[segmentIndex];
     return segment && isFlight(segment)
@@ -139,6 +161,49 @@ export const planCameraPath = (
 
   return (progress) => {
     const position = positionAt(route, pace(progress));
-    return position && { center: position.point, zoom: zoomAt(progress) };
+    return (
+      position && {
+        center: fromWorld(holdArea(areas, reach, toWorld(position.point))),
+        zoom: zoomAt(progress),
+      }
+    );
+  };
+};
+
+export const planOverview = (
+  route: Route,
+  from: Camera,
+  viewport: Viewport,
+): ((ratio: number) => Camera) => {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const { points } of route.segments) {
+    for (const point of points) {
+      const { x, y } = toWorld(point);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  const scale = Math.min(viewport.width / (maxX - minX), viewport.height / (maxY - minY));
+  const fitted = Math.log2((scale * OVERVIEW_VIEWPORT_RATIO) / TILE_SIZE);
+  const zoom = Math.min(from.zoom, Math.max(MIN_OVERVIEW_ZOOM, fitted));
+  const start = toWorld(from.center);
+  const end = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+  const growth = 2 ** (from.zoom - zoom) - 1;
+
+  return (ratio) => {
+    const eased = easeInOut(ratio);
+    const pan = growth > 0 ? (2 ** ((from.zoom - zoom) * eased) - 1) / growth : eased;
+    return {
+      center: fromWorld({
+        x: start.x + (end.x - start.x) * pan,
+        y: start.y + (end.y - start.y) * pan,
+      }),
+      zoom: from.zoom + (zoom - from.zoom) * eased,
+    };
   };
 };

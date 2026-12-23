@@ -1,7 +1,7 @@
 import { createReplayCard } from "#/features/replay/replay-card";
 import { toWorld } from "#/lib/geo";
 import { routeCellSize, thinSequence } from "#/lib/thin";
-import { planCameraPath } from "#/lib/timeline/camera";
+import { planCameraPath, planOverview } from "#/lib/timeline/camera";
 import { activityColor } from "#/lib/timeline/labels";
 import { planPlayback, positionAt } from "#/lib/timeline/route";
 
@@ -32,6 +32,8 @@ type VideoOptions = {
 
 const FPS = 60;
 const END_HOLD_SECONDS = 1;
+const OVERVIEW_SECONDS = 1;
+const OVERVIEW_HOLD_SECONDS = 1;
 const TILE_SIZE = 256;
 const MAX_TILES = 3000;
 const BACKDROP_LEVELS = 3;
@@ -88,17 +90,29 @@ const toScreen = (size: Size, view: View, x: number, y: number) => ({
 
 const planFrames = (route: Route, playbackMs: number, size: Size) => {
   const playback = planPlayback(route);
-  const cameraPath = planCameraPath(route, playback, playbackMs, Math.min(size.width, size.height));
+  const cameraPath = planCameraPath(route, playback, playbackMs, size);
   const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
-  const count = moving + Math.round(END_HOLD_SECONDS * FPS);
   const frames: { camera: Camera; position: RoutePosition }[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const progress = Math.min(index, moving - 1) / (moving - 1);
+  for (let index = 0; index < moving; index += 1) {
+    const progress = index / (moving - 1);
     const position = positionAt(route, playback.pace(progress));
     const camera = cameraPath(progress);
     if (position && camera) {
       frames.push({ camera, position });
     }
+  }
+  const last = frames.at(-1);
+  if (!last) {
+    return frames;
+  }
+  const overview = planOverview(route, last.camera, size);
+  const ending = Math.round((END_HOLD_SECONDS + OVERVIEW_SECONDS + OVERVIEW_HOLD_SECONDS) * FPS);
+  for (let index = 1; index <= ending; index += 1) {
+    const ratio = (index / FPS - END_HOLD_SECONDS) / OVERVIEW_SECONDS;
+    frames.push({
+      camera: overview(Math.min(1, Math.max(0, ratio))),
+      position: last.position,
+    });
   }
   return frames;
 };
@@ -134,9 +148,11 @@ const assignTileZooms = (frames: { camera: Camera; position: RoutePosition }[], 
   for (let bias = MIN_TRANSITION_BIAS; ; bias += 1) {
     const settledBias = Math.max(0, bias - MAX_TILE_BIAS);
     const transitionBias = Math.min(MAX_TILE_BIAS, bias);
-    const planned = frames.map((frame) => {
+    const planned = frames.map((frame, index) => {
       const { zoom } = frame.camera;
-      const frameBias = Number.isInteger(zoom) ? settledBias : transitionBias;
+      const isSettled =
+        zoom === frames[index - 1]?.camera.zoom || zoom === frames[index + 1]?.camera.zoom;
+      const frameBias = isSettled ? settledBias : transitionBias;
       return { ...frame, tileZoom: Math.max(0, Math.min(19, Math.round(zoom) - frameBias)) };
     });
     const keys = new Set<string>();

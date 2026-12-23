@@ -44,6 +44,11 @@ export type WorldPoint = { x: number; y: number };
 
 const MAX_MERCATOR_LAT = 85.051_128_78;
 
+export const fromWorld = ({ x, y }: WorldPoint): LatLng => ({
+  lat: (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI,
+  lng: x * 360 - 180,
+});
+
 export const toWorld = ({ lat, lng }: LatLng): WorldPoint => {
   const sin = Math.sin(toRadians(Math.min(MAX_MERCATOR_LAT, Math.max(-MAX_MERCATOR_LAT, lat))));
   return {

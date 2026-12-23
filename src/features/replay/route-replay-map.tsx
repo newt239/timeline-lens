@@ -210,10 +210,10 @@ export const RouteReplayMap = ({
   const currentColor = activityColor(current?.activityType ?? "UNKNOWN");
   const casing = useMemo(() => completed.flatMap(({ positions }) => positions), [completed]);
 
-  const viewportPx = map ? Math.min(map.getSize().x, map.getSize().y) : 0;
+  const { x: width, y: height } = map?.getSize() ?? { x: 0, y: 0 };
   const cameraPath = useMemo(
-    () => planCameraPath(route, playback, playbackMs, viewportPx),
-    [route, playback, playbackMs, viewportPx],
+    () => planCameraPath(route, playback, playbackMs, { height, width }),
+    [route, playback, playbackMs, width, height],
   );
 
   useEffect(() => {
