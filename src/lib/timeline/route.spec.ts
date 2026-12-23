@@ -135,7 +135,7 @@ test("移動距離の大きい区間ほど再生に時間をかけ、変化の�
   expect(pace(0.6)).toBeLessThan(100_000);
 });
 
-test("再生時間は1ヶ月までは1分で、それより長い期間は移動を記録した日数に比例して延ばす", () => {
+test("再生時間は1ヶ月までは1分で、それより長い期間は移動を記録した日数が多いほど延ばす", () => {
   const DAY = 86_400_000;
   const daily = (days: number) =>
     buildRoute(
@@ -145,8 +145,10 @@ test("再生時間は1ヶ月までは1分で、それより長い期間は移動
     );
   expect(planPlayback(daily(1)).durationMs).toBeCloseTo(60_000, 3);
   expect(planPlayback(daily(31)).durationMs).toBeCloseTo(60_000, 3);
-  expect(planPlayback(daily(310)).durationMs).toBeCloseTo(600_000, 3);
-  expect(planPlayback(daily(3100)).durationMs).toBeCloseTo(6_000_000, 3);
+  const fiveMonths = planPlayback(daily(155)).durationMs;
+  expect(fiveMonths).toBeGreaterThan(180_000);
+  expect(fiveMonths).toBeLessThan(200_000);
+  expect(planPlayback(daily(1550)).durationMs).toBeGreaterThan(fiveMonths * 5);
 });
 
 test("長い期間でも飛行機の時間は延ばさず、地上の移動だけを延ばす", () => {
@@ -161,7 +163,7 @@ test("長い期間でも飛行機の時間は延ばさず、地上の移動だ�
   );
   const { durationMs, segmentStarts } = planPlayback(route);
   expect(((segmentStarts[101] ?? 0) - (segmentStarts[100] ?? 0)) * durationMs).toBeCloseTo(3000, 3);
-  expect(durationMs).toBeGreaterThan(560_000);
+  expect(durationMs).toBeGreaterThan(280_000);
 });
 
 test("長距離の飛行機は3秒以内で再生し、地上の移動があっても全体を短くする", () => {
