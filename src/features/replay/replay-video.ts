@@ -3,7 +3,7 @@ import { toWorld } from "#/lib/geo";
 import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor, activityLabel } from "#/lib/timeline/labels";
-import { planPace, positionAt } from "#/lib/timeline/route";
+import { planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng, WorldPoint } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
@@ -34,6 +34,7 @@ const FPS = 60;
 const END_HOLD_SECONDS = 1;
 const TILE_SIZE = 256;
 const MAX_TILES = 500;
+const MAX_TILE_BIAS = 3;
 const MIN_POINT_GAP_PX = 1.5;
 const FONT_FAMILY = "system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
 
@@ -85,15 +86,15 @@ const toScreen = (size: Size, view: View, x: number, y: number) => ({
 });
 
 const planFrames = (route: Route, playbackMs: number, size: Size) => {
-  const pace = planPace(route);
-  const cameraPath = planCameraPath(route, pace, playbackMs, Math.min(size.width, size.height));
+  const playback = planPlayback(route);
+  const cameraPath = planCameraPath(route, playback, playbackMs, Math.min(size.width, size.height));
   const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
   const count = moving + Math.round(END_HOLD_SECONDS * FPS);
   const frames: { camera: Camera; position: RoutePosition }[] = [];
   for (let index = 0; index < count; index += 1) {
-    const clock = pace(Math.min(index, moving - 1) / (moving - 1));
-    const position = positionAt(route, clock);
-    const camera = cameraPath(clock);
+    const progress = Math.min(index, moving - 1) / (moving - 1);
+    const position = positionAt(route, playback.pace(progress));
+    const camera = cameraPath(progress);
     if (position && camera) {
       frames.push({ camera, position });
     }
@@ -128,12 +129,20 @@ const frameTileKeys = (size: Size, { camera, tileZoom }: Pick<Frame, "camera" | 
 
 const assignTileZooms = (frames: { camera: Camera; position: RoutePosition }[], size: Size) => {
   for (let bias = 0; ; bias += 1) {
-    const planned = frames.map((frame) => ({
-      ...frame,
-      tileZoom: Math.max(0, Math.min(19, Math.round(frame.camera.zoom) - bias)),
-    }));
-    const keys = new Set(planned.flatMap((frame) => frameTileKeys(size, frame)));
-    if (keys.size <= MAX_TILES || bias >= 3) {
+    const settledBias = Math.max(0, bias - MAX_TILE_BIAS);
+    const transitionBias = Math.min(MAX_TILE_BIAS, bias);
+    const planned = frames.map((frame) => {
+      const { zoom } = frame.camera;
+      const frameBias = Number.isInteger(zoom) ? settledBias : transitionBias;
+      return { ...frame, tileZoom: Math.max(0, Math.min(19, Math.round(zoom) - frameBias)) };
+    });
+    const keys = new Set<string>();
+    for (const frame of planned) {
+      for (const key of frameTileKeys(size, frame)) {
+        keys.add(key);
+      }
+    }
+    if (keys.size <= MAX_TILES || settledBias >= MAX_TILE_BIAS) {
       return { frames: planned, keys: [...keys] };
     }
   }
@@ -382,7 +391,8 @@ export const recordReplayVideo = async ({
   const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: FPS });
   const segments = projectSegments(route);
-  const strokes = projectStrokes(route, segments, isThinned ? frames[0]?.camera.zoom : undefined);
+  const closestZoom = frames.reduce((zoom, { camera }) => Math.max(zoom, camera.zoom), 0);
+  const strokes = projectStrokes(route, segments, isThinned ? closestZoom : undefined);
   try {
     await output.start();
     let yieldedAt = performance.now();

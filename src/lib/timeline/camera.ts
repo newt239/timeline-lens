@@ -1,22 +1,26 @@
 import { haversineMeters } from "#/lib/geo";
-import { positionAt } from "#/lib/timeline/route";
+import { isFlight, isLongFlight, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
-import type { Pace, Route } from "#/lib/timeline/route";
+import type { Pace, Playback, Route, RouteSegment } from "#/lib/timeline/route";
 
 export type Camera = { center: LatLng; zoom: number };
 
-export type CameraPath = (clock: number) => Camera | undefined;
+export type CameraPath = (progress: number) => Camera | undefined;
 
-const SAMPLES_PER_SECOND = 60;
+const FRAMES_PER_SECOND = 60;
+const MAX_SAMPLES = 3600;
 const LOOK_AROUND_SECONDS = 0.8;
 const ZOOM_IN_LEVELS = 2;
 const MIN_ZOOM = 3;
 const MAX_ZOOM = 17;
+const ZOOM_TRANSITION_MS = 1000;
+const FLIGHT_VIEWPORT_RATIO = 0.8;
+const LONG_FLIGHT_ZOOM_IN_LEVELS = 1;
 const EQUATOR_METERS_PER_PIXEL = 156_543.033_92;
 
-const median = (values: Float64Array) => {
-  const sorted = Float64Array.from(values).sort();
+const median = (values: number[]) => {
+  const sorted = values.toSorted((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? MAX_ZOOM;
 };
 
@@ -51,25 +55,90 @@ const fitZoom = (
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 };
 
+const flightZoom = (segment: RouteSegment, viewportPx: number) => {
+  const { distances, points } = segment;
+  const meters = (distances.at(-1) ?? 0) - (distances[0] ?? 0);
+  if (meters <= 0) {
+    return MAX_ZOOM;
+  }
+  const lat = ((points[0]?.lat ?? 0) + (points.at(-1)?.lat ?? 0)) / 2;
+  const zoomIn = isLongFlight(segment) ? LONG_FLIGHT_ZOOM_IN_LEVELS : 0;
+  const zoom = Math.log2(
+    (EQUATOR_METERS_PER_PIXEL *
+      Math.cos((lat * Math.PI) / 180) *
+      viewportPx *
+      FLIGHT_VIEWPORT_RATIO) /
+      meters,
+  );
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(zoom) + zoomIn));
+};
+
+const easeInOut = (ratio: number) => ratio * ratio * (3 - 2 * ratio);
+
+type FlightZoom = { start: number; end: number; enter: number; cruise: number; exit: number };
+
 export const planCameraPath = (
   route: Route,
-  pace: Pace,
+  { pace, segmentStarts }: Playback,
   playbackMs: number,
   viewportPx: number,
 ): CameraPath => {
   if (route.segments.length === 0) {
     return () => {};
   }
-  const count = Math.max(2, Math.round((playbackMs / 1000) * SAMPLES_PER_SECOND) + 1);
+  const frameCount = Math.max(1, Math.round((playbackMs / 1000) * FRAMES_PER_SECOND));
+  const sampleCount = Math.min(MAX_SAMPLES, frameCount);
   const windowProgress = (LOOK_AROUND_SECONDS * 1000) / Math.max(1, playbackMs);
-  const zooms = new Float64Array(count);
-  for (let index = 0; index < count; index += 1) {
-    zooms[index] = fitZoom(route, pace, index / (count - 1), windowProgress, viewportPx);
+  const transitionProgress = ZOOM_TRANSITION_MS / Math.max(1, playbackMs);
+  const legs = segmentStarts
+    .map((at, segmentIndex) => ({ at, segmentIndex }))
+    .filter(({ at }, index) => (segmentStarts[index + 1] ?? 1) - at >= 1 / frameCount);
+  const groundZooms: number[] = [];
+  for (let index = 0; index <= sampleCount; index += 1) {
+    const progress = index / sampleCount;
+    const segment = route.segments[positionAt(route, pace(progress))?.segmentIndex ?? 0];
+    if (segment && !isFlight(segment)) {
+      groundZooms.push(fitZoom(route, pace, progress, windowProgress, viewportPx));
+    }
   }
-  const zoom = Math.min(MAX_ZOOM, Math.floor(median(zooms)) + ZOOM_IN_LEVELS);
+  const groundZoom = Math.min(MAX_ZOOM, Math.floor(median(groundZooms)) + ZOOM_IN_LEVELS);
+  const legZooms = legs.map(({ segmentIndex }) => {
+    const segment = route.segments[segmentIndex];
+    return segment && isFlight(segment)
+      ? Math.min(groundZoom, flightZoom(segment, viewportPx))
+      : groundZoom;
+  });
+  const flights = legs.flatMap(({ at, segmentIndex }, index): FlightZoom[] => {
+    const segment = route.segments[segmentIndex];
+    if (!segment || !isFlight(segment)) {
+      return [];
+    }
+    const level = legZooms[index] ?? groundZoom;
+    const outside = groundZooms.length > 0 ? groundZoom : level;
+    const enter = Math.max(level, legZooms[index - 1] ?? outside);
+    const exit = Math.max(level, legZooms[index + 1] ?? outside);
+    const end = legs[index + 1]?.at ?? 1;
+    const depth = Math.min(1, (end - at) / transitionProgress);
+    const cruise = level + (Math.min(enter, exit) - level) * (1 - depth);
+    return [{ cruise, end, enter, exit, start: at }];
+  });
 
-  return (clock) => {
-    const position = positionAt(route, Math.min(route.totalClock, Math.max(0, clock)));
-    return position && { center: position.point, zoom };
+  const zoomAt = (progress: number) => {
+    const flight = flights.find(({ start, end }) => start <= progress && progress <= end);
+    if (!flight) {
+      return groundZoom;
+    }
+    const { cruise, end, enter, exit, start } = flight;
+    const isLeaving = progress - start < end - progress;
+    const edge = isLeaving ? enter : exit;
+    const gap = isLeaving ? progress - start : end - progress;
+    const length = Math.min(transitionProgress, (end - start) / 2);
+    const ratio = length > 0 ? Math.min(1, gap / length) : 0;
+    return edge + (cruise - edge) * easeInOut(ratio);
+  };
+
+  return (progress) => {
+    const position = positionAt(route, pace(progress));
+    return position && { center: position.point, zoom: zoomAt(progress) };
   };
 };

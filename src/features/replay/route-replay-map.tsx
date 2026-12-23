@@ -13,24 +13,31 @@ import { activityColor } from "#/lib/timeline/labels";
 
 import type { LatLng } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
-import type { Pace, Route, RoutePosition } from "#/lib/timeline/route";
+import type { Playback, Route, RoutePosition } from "#/lib/timeline/route";
 
-import type { LatLngTuple, Map as LeafletMap } from "leaflet";
+import type { LatLng as LeafletLatLng, LatLngTuple, Map as LeafletMap } from "leaflet";
 
 type Props = {
   route: Route;
-  pace: Pace;
+  playback: Playback;
   position: RoutePosition | undefined;
-  clock: number;
+  progress: number;
   playbackMs: number;
   follow: boolean;
   isThinned: boolean;
 };
 
+type ViewMover = {
+  _move: (center: LeafletLatLng, zoom: number) => unknown;
+  _moveEnd: (zoomChanged: boolean) => unknown;
+};
+
 const moveCamera = (map: LeafletMap, { center, zoom }: Camera) => {
   const target = latLng(center.lat, center.lng);
   if (map.getZoom() !== zoom) {
-    map.setView(target, zoom, { animate: false });
+    const mover = map as unknown as ViewMover;
+    mover._move(target, zoom);
+    mover._moveEnd(true);
     return;
   }
   const offset = map.latLngToContainerPoint(target).subtract(map.getSize().divideBy(2)).round();
@@ -48,6 +55,8 @@ const CASING_PANE = { zIndex: 405 };
 const TRAVELED_PANE = { zIndex: 410 };
 
 const BLOCK_SEGMENTS = 100;
+
+const BACKDROP_ZOOM = 3;
 
 const CURRENT_PANE = { zIndex: 420 };
 
@@ -114,9 +123,9 @@ const thinnedRenderers = () => ({
 
 export const RouteReplayMap = ({
   route,
-  pace,
+  playback,
   position,
-  clock,
+  progress,
   playbackMs,
   follow,
   isThinned,
@@ -130,7 +139,10 @@ export const RouteReplayMap = ({
       return;
     }
     const update = () => {
-      setZoom(map.getZoom());
+      const next = map.getZoom();
+      if (Number.isInteger(next)) {
+        setZoom(next);
+      }
     };
     update();
     map.on("zoomend", update);
@@ -200,19 +212,19 @@ export const RouteReplayMap = ({
 
   const viewportPx = map ? Math.min(map.getSize().x, map.getSize().y) : 0;
   const cameraPath = useMemo(
-    () => planCameraPath(route, pace, playbackMs, viewportPx),
-    [route, pace, playbackMs, viewportPx],
+    () => planCameraPath(route, playback, playbackMs, viewportPx),
+    [route, playback, playbackMs, viewportPx],
   );
 
   useEffect(() => {
     if (!map || !follow) {
       return;
     }
-    const camera = cameraPath(clock);
+    const camera = cameraPath(progress);
     if (camera) {
       moveCamera(map, camera);
     }
-  }, [map, cameraPath, clock, follow]);
+  }, [map, cameraPath, progress, follow]);
 
   return (
     <MapContainer
@@ -224,6 +236,7 @@ export const RouteReplayMap = ({
       preferCanvas
       zoomControl={false}
     >
+      <BaseTileLayer maxNativeZoom={BACKDROP_ZOOM} zIndex={0} />
       <BaseTileLayer />
       <FitMapSize />
       <Pane name="replay-background" style={BACKGROUND_PANE}>
