@@ -26,7 +26,7 @@ import { formatDate, formatTime, toDateKey } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
 import { activityLabel } from "#/lib/timeline/labels";
-import { buildRoute, planPace, playbackDuration, positionAt } from "#/lib/timeline/route";
+import { buildRoute, planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { VideoAspect, VideoProgress } from "#/features/replay/replay-video";
 import type { TimelineEntry } from "#/lib/timeline/types";
@@ -44,8 +44,7 @@ type Props = { entries: TimelineEntry[]; isDetailed: boolean };
 
 export const ReplayPage = ({ entries, isDetailed }: Props) => {
   const route = useMemo(() => buildRoute(entries), [entries]);
-  const baseDurationMs = useMemo(() => playbackDuration(route), [route]);
-  const pace = useMemo(() => planPace(route), [route]);
+  const { durationMs, pace } = useMemo(() => planPlayback(route), [route]);
   const params = useSearchParams();
   const speedParam = params.get("speed") ?? "1";
   const speedKey = SPEEDS.includes(speedParam) ? speedParam : "1";
@@ -53,7 +52,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
   const follow = params.get("follow") !== "off";
   const aspectParam = params.get("aspect");
   const aspect = isAspect(aspectParam) ? aspectParam : "16:9";
-  const playbackMs = baseDurationMs / speed;
+  const playbackMs = durationMs / speed;
   const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [videoProgress, setVideoProgress] = useState<VideoProgress>();

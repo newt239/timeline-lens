@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 
 import { planCameraPath } from "#/lib/timeline/camera";
-import { buildRoute, planPace, playbackDuration, positionAt } from "#/lib/timeline/route";
+import { buildRoute, planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { TimelineEntry } from "#/lib/timeline/types";
 
@@ -101,8 +101,8 @@ test("移動がないときは軌跡を使い、どちらもなければ空に�
 test("移動が大きいルートほどズームを引き、再生中の倍率は一定に保ち、中心は現在地に合わせる", () => {
   const nearRoute = buildRoute([activity(0, 60_000, [139, 139.002], "WALKING")]);
   const farRoute = buildRoute([activity(0, 60_000, [139, 141], "IN_TRAIN")]);
-  const near = planCameraPath(nearRoute, planPace(nearRoute), 30_000, 600)(30_000);
-  const far = planCameraPath(farRoute, planPace(farRoute), 30_000, 600)(30_000);
+  const near = planCameraPath(nearRoute, planPlayback(nearRoute).pace, 30_000, 600)(30_000);
+  const far = planCameraPath(farRoute, planPlayback(farRoute).pace, 30_000, 600)(30_000);
   expect(near?.zoom ?? 0).toBeGreaterThan(far?.zoom ?? 0);
   expect(far?.center.lng).toBeCloseTo(140, 3);
 
@@ -110,7 +110,7 @@ test("移動が大きいルートほどズームを引き、再生中の倍率�
     activity(0, 60_000, [139, 139.001], "WALKING"),
     activity(60_000, 120_000, [139.001, 139.3], "IN_TRAIN"),
   ]);
-  const mixed = planCameraPath(mixedRoute, planPace(mixedRoute), 30_000, 600);
+  const mixed = planCameraPath(mixedRoute, planPlayback(mixedRoute).pace, 30_000, 600);
   const zooms = Array.from({ length: 301 }, (_, index) => mixed(index * 400)?.zoom ?? 0);
   expect(new Set(zooms).size).toBe(1);
   expect(Number.isInteger(zooms[0])).toBe(true);
@@ -122,7 +122,7 @@ test("移動距離の大きい区間ほど再生に時間をかけ、変化の�
     activity(0, 60_000, [139, 139.001], "WALKING"),
     activity(60_000, 120_000, [139.001, 139.3], "IN_TRAIN"),
   ]);
-  const pace = planPace(route);
+  const { pace } = planPlayback(route);
   const clocks = Array.from({ length: 101 }, (_, index) => pace(index / 100));
   expect(clocks[0]).toBe(0);
   expect(clocks.at(-1)).toBe(120_000);
@@ -141,10 +141,53 @@ test("再生時間は1ヶ月までは1分で、範囲が長いほど長くする
       activity(days * DAY, days * DAY + 1000, [139.1, 139.2], "WALKING"),
     ]);
 
-  expect(playbackDuration(span(1))).toBe(60_000);
-  expect(playbackDuration(span(30))).toBe(60_000);
-  const year = playbackDuration(span(365));
-  const sevenYears = playbackDuration(span(365 * 7));
+  expect(planPlayback(span(1)).durationMs).toBe(60_000);
+  expect(planPlayback(span(30)).durationMs).toBe(60_000);
+  const year = planPlayback(span(365)).durationMs;
+  const sevenYears = planPlayback(span(365 * 7)).durationMs;
   expect(year).toBeGreaterThan(60_000);
   expect(sevenYears).toBeGreaterThan(year * 2);
+});
+
+test("長距離の飛行機は5秒以内で再生し、地上の移動があっても全体を短くする", () => {
+  const HOUR = 3_600_000;
+  const flight = activity(2 * HOUR, 14 * HOUR, [139.2, 10], "FLYING");
+  const flightOnly = planPlayback(buildRoute([flight]));
+  expect(flightOnly.durationMs).toBeCloseTo(5000, 3);
+
+  const route = buildRoute([
+    activity(0, HOUR, [139, 139.2], "IN_TRAIN"),
+    flight,
+    activity(15 * HOUR, 16 * HOUR, [10, 10.2], "IN_TRAIN"),
+  ]);
+  const { durationMs, pace } = planPlayback(route);
+  expect(durationMs).toBeCloseTo(30_000, 3);
+  const steps = 3000;
+  const flying = Array.from(
+    { length: steps },
+    (_, index) => positionAt(route, pace(index / steps))?.activityType,
+  ).filter((type) => type === "FLYING").length;
+  expect((flying / steps) * durationMs).toBeCloseTo(5000, -2);
+});
+
+test("国内の距離の飛行機では再生時間を変えない", () => {
+  const route = buildRoute([
+    activity(0, 1000, [139, 139.2], "IN_TRAIN"),
+    activity(2000, 8000, [139.2, 130], "FLYING"),
+  ]);
+  expect(planPlayback(route).durationMs).toBeCloseTo(60_000, 3);
+});
+
+test("飛行機の区間だけ経路全体が入る倍率まで引き、前後の倍率はそろえる", () => {
+  const route = buildRoute([
+    activity(0, 60_000, [139, 139.2], "IN_TRAIN"),
+    activity(60_000, 120_000, [139.2, 130], "FLYING"),
+    activity(120_000, 180_000, [130, 130.2], "IN_TRAIN"),
+  ]);
+  const { durationMs, pace } = planPlayback(route);
+  const camera = planCameraPath(route, pace, durationMs, 600);
+  const flying = camera(90_000)?.zoom ?? 0;
+  expect(256 * 2 ** flying * (9.2 / 360)).toBeLessThanOrEqual(600);
+  expect(camera(30_000)?.zoom).toBeGreaterThan(flying);
+  expect(camera(150_000)?.zoom).toBe(camera(30_000)?.zoom);
 });

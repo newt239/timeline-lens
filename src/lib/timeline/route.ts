@@ -124,7 +124,7 @@ const BASE_PLAYBACK_MS = 60_000;
 const DAY_MS = 86_400_000;
 const BASE_SPAN_DAYS = 31;
 
-export const playbackDuration = (route: Route) => {
+const baseDuration = (route: Route) => {
   const first = route.segments[0]?.times[0] ?? 0;
   const last = route.segments.at(-1)?.times.at(-1) ?? first;
   const days = (last - first) / DAY_MS;
@@ -175,30 +175,72 @@ const TIME_WEIGHT = 0.1;
 
 export type Pace = (progress: number) => number;
 
-export const planPace = (route: Route): Pace => {
-  const clocks = route.segments.flatMap((segment) => segment.clocks);
-  const distances = route.segments.flatMap((segment) => segment.distances);
+export type Playback = { durationMs: number; pace: Pace };
+
+const LONG_FLIGHT_METERS = 2_000_000;
+const LONG_FLIGHT_MS = 5000;
+const MIN_DURATION_RATIO = 0.5;
+
+export const isFlight = (segment: RouteSegment) => segment.activityType === "FLYING";
+
+const isLongFlight = (segment: RouteSegment) =>
+  isFlight(segment) &&
+  (segment.distances.at(-1) ?? 0) - (segment.distances[0] ?? 0) >= LONG_FLIGHT_METERS;
+
+export const planPlayback = (route: Route): Playback => {
+  const baseMs = baseDuration(route);
   const distanceWeight = route.totalDistance > 0 ? 1 - TIME_WEIGHT : 0;
-  const progresses = clocks.map(
-    (clock, index) =>
-      (1 - distanceWeight) * (clock / Math.max(1, route.totalClock)) +
-      distanceWeight * ((distances[index] ?? 0) / Math.max(1, route.totalDistance)),
-  );
-  return (progress) => {
-    const target = Math.min(1, Math.max(0, progress));
-    const index = firstIndexAtOrAbove(progresses, target);
-    const toProgress = progresses[index];
-    const fromProgress = progresses[index - 1];
-    if (toProgress === undefined) {
+  const plans = route.segments.map((segment) => {
+    const elapsed = segment.clocks.map(
+      (clock, index) =>
+        baseMs *
+        ((1 - distanceWeight) * (clock / Math.max(1, route.totalClock)) +
+          distanceWeight * ((segment.distances[index] ?? 0) / Math.max(1, route.totalDistance))),
+    );
+    const start = elapsed[0] ?? 0;
+    const offsets = elapsed.map((ms) => ms - start);
+    return { isLong: isLongFlight(segment), ms: offsets.at(-1) ?? 0, offsets };
+  });
+
+  let longMs = 0;
+  let otherMs = 0;
+  for (const { isLong, ms } of plans) {
+    if (isLong) {
+      longMs += Math.min(ms, LONG_FLIGHT_MS);
+    } else {
+      otherMs += ms;
+    }
+  }
+  const otherScale =
+    otherMs > 0 ? Math.max(1, (baseMs * MIN_DURATION_RATIO - longMs) / otherMs) : 1;
+
+  const clocks = route.segments.flatMap((segment) => segment.clocks);
+  const times: number[] = [];
+  let durationMs = 0;
+  for (const { isLong, ms, offsets } of plans) {
+    const scale = isLong ? Math.min(1, LONG_FLIGHT_MS / ms) : otherScale;
+    for (const offset of offsets) {
+      times.push(durationMs + offset * scale);
+    }
+    durationMs += ms * scale;
+  }
+
+  const pace: Pace = (progress) => {
+    const target = Math.min(1, Math.max(0, progress)) * durationMs;
+    const index = firstIndexAtOrAbove(times, target);
+    const toTime = times[index];
+    const fromTime = times[index - 1];
+    if (toTime === undefined) {
       return route.totalClock;
     }
-    if (fromProgress === undefined || toProgress <= fromProgress) {
+    if (fromTime === undefined || toTime <= fromTime) {
       return clocks[index] ?? 0;
     }
     return lerp(
       clocks[index - 1] ?? 0,
       clocks[index] ?? 0,
-      (target - fromProgress) / (toProgress - fromProgress),
+      (target - fromTime) / (toTime - fromTime),
     );
   };
+  return { durationMs, pace };
 };

@@ -3,7 +3,7 @@ import { toWorld } from "#/lib/geo";
 import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor, activityLabel } from "#/lib/timeline/labels";
-import { planPace, positionAt } from "#/lib/timeline/route";
+import { planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng, WorldPoint } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
@@ -85,7 +85,7 @@ const toScreen = (size: Size, view: View, x: number, y: number) => ({
 });
 
 const planFrames = (route: Route, playbackMs: number, size: Size) => {
-  const pace = planPace(route);
+  const { pace } = planPlayback(route);
   const cameraPath = planCameraPath(route, pace, playbackMs, Math.min(size.width, size.height));
   const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
   const count = moving + Math.round(END_HOLD_SECONDS * FPS);
@@ -382,7 +382,8 @@ export const recordReplayVideo = async ({
   const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: FPS });
   const segments = projectSegments(route);
-  const strokes = projectStrokes(route, segments, isThinned ? frames[0]?.camera.zoom : undefined);
+  const closestZoom = frames.reduce((zoom, { camera }) => Math.max(zoom, camera.zoom), 0);
+  const strokes = projectStrokes(route, segments, isThinned ? closestZoom : undefined);
   try {
     await output.start();
     let yieldedAt = performance.now();
