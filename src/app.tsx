@@ -9,7 +9,11 @@ import { Workspace } from "#/workspace";
 
 import type { DatasetSource } from "#/lib/timeline/storage";
 
-export type RestoredDataset = { source?: DatasetSource; error?: string };
+export type RestoredDataset = {
+  source?: DatasetSource;
+  isSample?: boolean;
+  error?: string;
+};
 
 const restoreDataset = async (): Promise<RestoredDataset> => {
   try {
@@ -31,6 +35,11 @@ export const App = () => {
     });
   };
 
+  const closeDataset = () => {
+    showDataset(Promise.resolve({}));
+    window.scrollTo({ top: 0 });
+  };
+
   return (
     <Suspense
       fallback={
@@ -48,15 +57,18 @@ export const App = () => {
             return;
           }
           showDataset(
-            Promise.resolve({ source: memorySource(loaded.dataset) }),
+            Promise.resolve({
+              isSample: loaded.kind === "sample",
+              source: memorySource(loaded.dataset),
+            }),
             loaded.kind === "unsaved"
               ? "端末に保存できませんでした。リロードすると読み込み直しが必要です。"
               : undefined,
           );
         }}
+        onCloseSample={closeDataset}
         onClear={() => {
-          showDataset(Promise.resolve({}));
-          window.scrollTo({ top: 0 });
+          closeDataset();
           clearStoredDataset().catch(() => {
             setStorageError("保存したデータを消去できませんでした。");
           });

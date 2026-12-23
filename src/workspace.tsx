@@ -24,6 +24,7 @@ type Props = {
   dataset: Promise<RestoredDataset>;
   storageError: string | undefined;
   onLoad: ComponentProps<typeof FileLoader>["onLoad"];
+  onCloseSample: () => void;
   onClear: () => void;
 };
 
@@ -38,8 +39,8 @@ const NO_ENTRIES: TimelineEntry[] = [];
 
 const NO_RECORDS: RawRecord[] = [];
 
-export const Workspace = ({ dataset, storageError, onLoad, onClear }: Props) => {
-  const { source, error } = use(dataset);
+export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClear }: Props) => {
+  const { source, isSample = false, error } = use(dataset);
   const pathname = usePathname();
   const params = useSearchParams();
   const requested = source && parseRange(params.get("from"), params.get("to"), source.fullRange);
@@ -64,7 +65,14 @@ export const Workspace = ({ dataset, storageError, onLoad, onClear }: Props) => 
 
   return (
     <div className={`flex min-h-dvh flex-col ${source ? "pb-28 lg:pb-8 lg:pl-28" : ""}`}>
-      <SiteHeader>{source && <ClearDataButton onClear={onClear} />}</SiteHeader>
+      <SiteHeader>
+        {source && (
+          <ClearDataButton
+            needsConfirmation={!isSample}
+            onClear={isSample ? onCloseSample : onClear}
+          />
+        )}
+      </SiteHeader>
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pb-16">
         {message && (
           <Alert status="danger">
