@@ -15,22 +15,29 @@ import type { LatLng } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
 import type { Pace, Route, RoutePosition } from "#/lib/timeline/route";
 
-import type { LatLngTuple, Map as LeafletMap } from "leaflet";
+import type { LatLng as LeafletLatLng, LatLngTuple, Map as LeafletMap } from "leaflet";
 
 type Props = {
   route: Route;
   pace: Pace;
   position: RoutePosition | undefined;
-  clock: number;
+  progress: number;
   playbackMs: number;
   follow: boolean;
   isThinned: boolean;
 };
 
+type ViewMover = {
+  _move: (center: LeafletLatLng, zoom: number) => unknown;
+  _moveEnd: (zoomChanged: boolean) => unknown;
+};
+
 const moveCamera = (map: LeafletMap, { center, zoom }: Camera) => {
   const target = latLng(center.lat, center.lng);
   if (map.getZoom() !== zoom) {
-    map.setView(target, zoom, { animate: false });
+    const mover = map as unknown as ViewMover;
+    mover._move(target, zoom);
+    mover._moveEnd(true);
     return;
   }
   const offset = map.latLngToContainerPoint(target).subtract(map.getSize().divideBy(2)).round();
@@ -116,7 +123,7 @@ export const RouteReplayMap = ({
   route,
   pace,
   position,
-  clock,
+  progress,
   playbackMs,
   follow,
   isThinned,
@@ -130,7 +137,10 @@ export const RouteReplayMap = ({
       return;
     }
     const update = () => {
-      setZoom(map.getZoom());
+      const next = map.getZoom();
+      if (Number.isInteger(next)) {
+        setZoom(next);
+      }
     };
     update();
     map.on("zoomend", update);
@@ -208,11 +218,11 @@ export const RouteReplayMap = ({
     if (!map || !follow) {
       return;
     }
-    const camera = cameraPath(clock);
+    const camera = cameraPath(progress);
     if (camera) {
       moveCamera(map, camera);
     }
-  }, [map, cameraPath, clock, follow]);
+  }, [map, cameraPath, progress, follow]);
 
   return (
     <MapContainer

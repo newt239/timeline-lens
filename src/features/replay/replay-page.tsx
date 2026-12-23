@@ -103,8 +103,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
     };
   }, [isPlaying, playbackMs]);
 
-  const clock = pace(progress);
-  const position = positionAt(route, clock);
+  const position = positionAt(route, pace(progress));
 
   if (route.segments.length === 0) {
     return (
@@ -132,7 +131,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
           route={route}
           pace={pace}
           position={position}
-          clock={clock}
+          progress={progress}
           playbackMs={playbackMs}
           follow={follow}
           isThinned={!isDetailed}

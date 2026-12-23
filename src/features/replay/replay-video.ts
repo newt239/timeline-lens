@@ -34,6 +34,7 @@ const FPS = 60;
 const END_HOLD_SECONDS = 1;
 const TILE_SIZE = 256;
 const MAX_TILES = 500;
+const MAX_TILE_BIAS = 3;
 const MIN_POINT_GAP_PX = 1.5;
 const FONT_FAMILY = "system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
 
@@ -91,9 +92,9 @@ const planFrames = (route: Route, playbackMs: number, size: Size) => {
   const count = moving + Math.round(END_HOLD_SECONDS * FPS);
   const frames: { camera: Camera; position: RoutePosition }[] = [];
   for (let index = 0; index < count; index += 1) {
-    const clock = pace(Math.min(index, moving - 1) / (moving - 1));
-    const position = positionAt(route, clock);
-    const camera = cameraPath(clock);
+    const progress = Math.min(index, moving - 1) / (moving - 1);
+    const position = positionAt(route, pace(progress));
+    const camera = cameraPath(progress);
     if (position && camera) {
       frames.push({ camera, position });
     }
@@ -128,12 +129,15 @@ const frameTileKeys = (size: Size, { camera, tileZoom }: Pick<Frame, "camera" | 
 
 const assignTileZooms = (frames: { camera: Camera; position: RoutePosition }[], size: Size) => {
   for (let bias = 0; ; bias += 1) {
-    const planned = frames.map((frame) => ({
-      ...frame,
-      tileZoom: Math.max(0, Math.min(19, Math.round(frame.camera.zoom) - bias)),
-    }));
+    const settledBias = Math.max(0, bias - MAX_TILE_BIAS);
+    const transitionBias = Math.min(MAX_TILE_BIAS, bias);
+    const planned = frames.map((frame) => {
+      const { zoom } = frame.camera;
+      const frameBias = Number.isInteger(zoom) ? settledBias : transitionBias;
+      return { ...frame, tileZoom: Math.max(0, Math.min(19, Math.round(zoom) - frameBias)) };
+    });
     const keys = new Set(planned.flatMap((frame) => frameTileKeys(size, frame)));
-    if (keys.size <= MAX_TILES || bias >= 3) {
+    if (keys.size <= MAX_TILES || settledBias >= MAX_TILE_BIAS) {
       return { frames: planned, keys: [...keys] };
     }
   }

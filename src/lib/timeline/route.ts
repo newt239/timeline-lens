@@ -5,7 +5,7 @@ import type { Activity, TimelineEntry } from "#/lib/timeline/types";
 
 type Track = { points: LatLng[]; times: number[] };
 
-type RouteSegment = Track & {
+export type RouteSegment = Track & {
   activityType: string;
   distances: number[];
   clocks: number[];
