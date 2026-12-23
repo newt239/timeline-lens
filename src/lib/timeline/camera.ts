@@ -1,5 +1,5 @@
 import { haversineMeters } from "#/lib/geo";
-import { isFlight, positionAt } from "#/lib/timeline/route";
+import { isFlight, isLongFlight, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
 import type { Pace, Route, RouteSegment } from "#/lib/timeline/route";
@@ -15,6 +15,7 @@ const MIN_ZOOM = 3;
 const MAX_ZOOM = 17;
 const ZOOM_TRANSITION_MS = 1000;
 const FLIGHT_VIEWPORT_RATIO = 0.8;
+const LONG_FLIGHT_ZOOM_IN_LEVELS = 1;
 const EQUATOR_METERS_PER_PIXEL = 156_543.033_92;
 
 const median = (values: number[]) => {
@@ -53,12 +54,14 @@ const fitZoom = (
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 };
 
-const flightZoom = ({ distances, points }: RouteSegment, viewportPx: number) => {
+const flightZoom = (segment: RouteSegment, viewportPx: number) => {
+  const { distances, points } = segment;
   const meters = (distances.at(-1) ?? 0) - (distances[0] ?? 0);
   if (meters <= 0) {
     return MAX_ZOOM;
   }
   const lat = ((points[0]?.lat ?? 0) + (points.at(-1)?.lat ?? 0)) / 2;
+  const zoomIn = isLongFlight(segment) ? LONG_FLIGHT_ZOOM_IN_LEVELS : 0;
   const zoom = Math.log2(
     (EQUATOR_METERS_PER_PIXEL *
       Math.cos((lat * Math.PI) / 180) *
@@ -66,7 +69,7 @@ const flightZoom = ({ distances, points }: RouteSegment, viewportPx: number) => 
       FLIGHT_VIEWPORT_RATIO) /
       meters,
   );
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(zoom)));
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(zoom) + zoomIn));
 };
 
 const easeInOut = (ratio: number) => ratio * ratio * (3 - 2 * ratio);

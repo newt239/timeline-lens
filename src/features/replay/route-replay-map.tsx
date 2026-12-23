@@ -56,6 +56,8 @@ const TRAVELED_PANE = { zIndex: 410 };
 
 const BLOCK_SEGMENTS = 100;
 
+const BACKDROP_ZOOM = 3;
+
 const CURRENT_PANE = { zIndex: 420 };
 
 const CASING_OPTIONS = { color: "#ffffff", interactive: false, opacity: 0.9, weight: 9 };
@@ -234,6 +236,7 @@ export const RouteReplayMap = ({
       preferCanvas
       zoomControl={false}
     >
+      <BaseTileLayer maxNativeZoom={BACKDROP_ZOOM} zIndex={0} />
       <BaseTileLayer />
       <FitMapSize />
       <Pane name="replay-background" style={BACKGROUND_PANE}>

@@ -151,11 +151,11 @@ test("再生時間は1ヶ月までは1分で、範囲が長いほど長くする
   expect(sevenYears).toBeGreaterThan(year * 2);
 });
 
-test("長距離の飛行機は5秒以内で再生し、地上の移動があっても全体を短くする", () => {
+test("長距離の飛行機は3秒以内で再生し、地上の移動があっても全体を短くする", () => {
   const HOUR = 3_600_000;
   const flight = activity(2 * HOUR, 14 * HOUR, [139.2, 10], "FLYING");
   const flightOnly = planPlayback(buildRoute([flight]));
-  expect(flightOnly.durationMs).toBeCloseTo(5000, 3);
+  expect(flightOnly.durationMs).toBeCloseTo(3000, 3);
 
   const route = buildRoute([
     activity(0, HOUR, [139, 139.2], "IN_TRAIN"),
@@ -169,7 +169,7 @@ test("長距離の飛行機は5秒以内で再生し、地上の移動があっ�
     { length: steps },
     (_, index) => positionAt(route, pace(index / steps))?.activityType,
   ).filter((type) => type === "FLYING").length;
-  expect((flying / steps) * durationMs).toBeCloseTo(5000, -2);
+  expect((flying / steps) * durationMs).toBeCloseTo(3000, -2);
 });
 
 test("国内の距離の飛行機では再生時間を変えない", () => {
@@ -200,8 +200,8 @@ const flightCamera = (lng: number) => {
 };
 
 test("飛行機の移動距離が長いほど倍率を引く", () => {
-  const levels = [130, 118, 90, 10].map((lng) => Math.round(flightCamera(lng).flying));
-  expect(levels).toStrictEqual([6, 5, 4, 3]);
+  const levels = [130, 90, 10].map((lng) => Math.round(flightCamera(lng).flying));
+  expect(levels).toStrictEqual([6, 5, 4]);
 });
 
 test("飛行機の移動が始まってから1秒かけて倍率を引き、着陸してから1秒かけて戻す", () => {

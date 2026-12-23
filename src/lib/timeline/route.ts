@@ -178,13 +178,13 @@ export type Pace = (progress: number) => number;
 export type Playback = { durationMs: number; pace: Pace };
 
 const LONG_FLIGHT_METERS = 2_000_000;
-const LONG_FLIGHT_MS = 5000;
+const LONG_FLIGHT_MS = 3000;
 const MIN_DURATION_RATIO = 0.5;
 const TAKEOFF_MS = 1000;
 
 export const isFlight = (segment: RouteSegment) => segment.activityType === "FLYING";
 
-const isLongFlight = (segment: RouteSegment) =>
+export const isLongFlight = (segment: RouteSegment) =>
   isFlight(segment) &&
   (segment.distances.at(-1) ?? 0) - (segment.distances[0] ?? 0) >= LONG_FLIGHT_METERS;
 
