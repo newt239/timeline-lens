@@ -1,15 +1,10 @@
 import { use, useDeferredValue } from "react";
 import type { ComponentProps } from "react";
 
-import { Alert, Button } from "@heroui/react";
-import {
-  MapPinIcon,
-  PlayCircleIcon,
-  RobotIcon,
-  SquaresFourIcon,
-  TrashIcon,
-} from "@phosphor-icons/react";
+import { Alert } from "@heroui/react";
+import { MapPinIcon, PlayCircleIcon, RobotIcon, SquaresFourIcon } from "@phosphor-icons/react";
 
+import { ClearDataButton } from "#/components/clear-data-button";
 import { PageNav } from "#/components/page-nav";
 import { RangeControls } from "#/components/range-controls";
 import { SiteFooter } from "#/components/site-footer";
@@ -29,6 +24,7 @@ type Props = {
   dataset: Promise<RestoredDataset>;
   storageError: string | undefined;
   onLoad: ComponentProps<typeof FileLoader>["onLoad"];
+  onCloseSample: () => void;
   onClear: () => void;
 };
 
@@ -43,8 +39,8 @@ const NO_ENTRIES: TimelineEntry[] = [];
 
 const NO_RECORDS: RawRecord[] = [];
 
-export const Workspace = ({ dataset, storageError, onLoad, onClear }: Props) => {
-  const { source, error } = use(dataset);
+export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClear }: Props) => {
+  const { source, isSample = false, error } = use(dataset);
   const pathname = usePathname();
   const params = useSearchParams();
   const requested = source && parseRange(params.get("from"), params.get("to"), source.fullRange);
@@ -71,10 +67,10 @@ export const Workspace = ({ dataset, storageError, onLoad, onClear }: Props) => 
     <div className={`flex min-h-dvh flex-col ${source ? "pb-28 lg:pb-8 lg:pl-28" : ""}`}>
       <SiteHeader>
         {source && (
-          <Button size="sm" variant="danger-soft" onPress={onClear}>
-            <TrashIcon aria-hidden weight="bold" />
-            データを消去
-          </Button>
+          <ClearDataButton
+            needsConfirmation={!isSample}
+            onClear={isSample ? onCloseSample : onClear}
+          />
         )}
       </SiteHeader>
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pb-16">

@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vite-plus/test";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 import { App } from "#/app";
 
@@ -9,6 +9,8 @@ vi.mock("#/features/replay/route-replay-map", () => ({ RouteReplayMap: () => nul
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
+
+afterEach(cleanup);
 
 test("ページを切り替えても期間とデータを共有する", async () => {
   await act(async () => {
@@ -58,4 +60,19 @@ test("ページを切り替えても期間とデータを共有する", async ()
   await waitFor(() => {
     expect(preview.value).not.toContain('"timelinePath"');
   });
+});
+
+test("サンプルの表示中は確認ダイアログを出さずに消去する", async () => {
+  await act(async () => {
+    render(<App />);
+  });
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "サンプルで試す" }));
+  });
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "データを消去" }));
+  });
+
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "サンプルで試す" })).toBeInTheDocument();
 });

@@ -23,8 +23,6 @@
     "@heroui/styles": "3.2.9",
     "@internationalized/date": "3.12.4",
     "@phosphor-icons/react": "2.1.10",
-    "@react-aria/ssr": "3.10.1",
-    "@react-aria/utils": "3.34.1",
     "leaflet": "1.9.4",
     "mediabunny": "1.66.7",
     "react": "19.3.1",
