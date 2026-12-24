@@ -27,12 +27,13 @@ const move = (day: number, hour: number, from: LatLng, to: LatLng): TimelineEntr
 
 const commute = (day: number) => [move(day, 8, HOME, WORK), move(day, 18, WORK, HOME)];
 
-const replay = (entries: TimelineEntry[], isSteady = true) => {
+const replay = (entries: TimelineEntry[], isSteady = true, zoomOffset = 0) => {
   const route = buildRoute(entries);
   const playback = planPlayback(route);
   const camera = planCameraPath(route, playback, playback.durationMs, {
     isSteady,
     viewport: VIEWPORT,
+    zoomOffset,
   });
   const frames = Array.from({ length: 6001 }, (_, index) => {
     const progress = index / 6000;
@@ -111,4 +112,10 @@ test("揺れを抑えないときは現在地を常に中央に置き、倍率�
   for (const { camera, position } of centered) {
     expect(camera.center.lng).toBeCloseTo(position.point.lng, 9);
   }
+});
+
+test("表示範囲を広めにすると地上の倍率を1段階引く", () => {
+  const entries = Array.from({ length: 5 }, (_, day) => commute(day)).flat();
+  const zoomOf = (zoomOffset: number) => replay(entries, true, zoomOffset).frames[0]!.camera.zoom;
+  expect(zoomOf(-1)).toBe(zoomOf(0) - 1);
 });

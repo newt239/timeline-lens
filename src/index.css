@@ -60,3 +60,7 @@ body {
 .checkbox:is([data-selected="true"], [data-indeterminate="true"]) .checkbox__control {
   border-color: var(--accent);
 }
+
+iframe[src^="https://app.netlify.com"] {
+  display: none;
+}

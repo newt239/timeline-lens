@@ -44,11 +44,13 @@ export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClea
   const pathname = usePathname();
   const params = useSearchParams();
   const requested = source && parseRange(params.get("from"), params.get("to"), source.fullRange);
-  const rangeKey = useDeferredValue(requested ? `${requested.from}/${requested.to}` : "");
+  const requestedKey = requested ? `${requested.from}/${requested.to}` : "";
+  const rangeKey = useDeferredValue(requestedKey);
   const [from = "", to = ""] = rangeKey.split("/");
   const range = { from, to };
   const page = PAGES.find((item) => item.path === pathname) ?? PAGES[0]!;
   const shownPath = useDeferredValue(page.path);
+  const isRangePending = requestedKey !== rangeKey;
   const isDetailed = !from || isWithinMonth(range);
   const needs =
     shownPath === "/export"
@@ -88,27 +90,37 @@ export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClea
             <RangeControls
               range={requested}
               fullRange={source.fullRange}
+              isPending={isRangePending}
               onRangeChange={(next) => {
                 setSearchParams({ from: next.from, to: next.to });
               }}
             />
-            {shownPath === "/" && (
-              <OverviewPage entries={entries ?? NO_ENTRIES} isDetailed={isDetailed} />
-            )}
-            {shownPath === "/places" && (
-              <PlacesPage
-                key={rangeKey}
-                entries={entries ?? undefined}
-                days={days ?? undefined}
-                range={range}
-              />
-            )}
-            {shownPath === "/replay" && (
-              <ReplayPage key={rangeKey} entries={entries ?? NO_ENTRIES} isDetailed={isDetailed} />
-            )}
-            {shownPath === "/export" && (
-              <ExportPage records={records ?? NO_RECORDS} range={range} />
-            )}
+            <div
+              aria-busy={isRangePending}
+              className="flex flex-col gap-4 transition-opacity aria-busy:opacity-50 aria-busy:delay-150"
+            >
+              {shownPath === "/" && (
+                <OverviewPage entries={entries ?? NO_ENTRIES} isDetailed={isDetailed} />
+              )}
+              {shownPath === "/places" && (
+                <PlacesPage
+                  key={rangeKey}
+                  entries={entries ?? undefined}
+                  days={days ?? undefined}
+                  range={range}
+                />
+              )}
+              {shownPath === "/replay" && (
+                <ReplayPage
+                  key={rangeKey}
+                  entries={entries ?? NO_ENTRIES}
+                  isDetailed={isDetailed}
+                />
+              )}
+              {shownPath === "/export" && (
+                <ExportPage records={records ?? NO_RECORDS} range={range} />
+              )}
+            </div>
             <PageNav items={PAGES} activePath={page.path} />
           </>
         ) : (
