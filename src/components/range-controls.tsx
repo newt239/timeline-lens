@@ -1,4 +1,4 @@
-import { Button, Spinner } from "@heroui/react";
+import { Button } from "@heroui/react";
 
 import { DateKeyPicker } from "#/components/date-key-picker";
 import { shortcutRange } from "#/lib/date";
@@ -59,9 +59,6 @@ export const RangeControls = ({ range, fullRange, isPending, onRangeChange }: Pr
               onRangeChange(option.target);
             }}
           >
-            {isPending && option.id === activeId && (
-              <Spinner size="sm" color="current" aria-label="読み込み中" />
-            )}
             {option.label}
           </Button>
         ))}
