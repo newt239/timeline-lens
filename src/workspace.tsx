@@ -1,7 +1,7 @@
 import { use, useDeferredValue } from "react";
 import type { ComponentProps } from "react";
 
-import { Alert } from "@heroui/react";
+import { Alert, Spinner } from "@heroui/react";
 import { MapPinIcon, PlayCircleIcon, RobotIcon, SquaresFourIcon } from "@phosphor-icons/react";
 
 import { ClearDataButton } from "#/components/clear-data-button";
@@ -96,30 +96,42 @@ export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClea
                 setSearchParams({ from: next.from, to: next.to });
               }}
             />
-            <div
-              aria-busy={isRangePending}
-              className="flex flex-col gap-4 transition-opacity aria-busy:opacity-50 aria-busy:delay-150"
-            >
-              {shownPath === "/" && (
-                <OverviewPage entries={entries ?? NO_ENTRIES} isDetailed={isDetailed} />
-              )}
-              {shownPath === "/places" && (
-                <PlacesPage
-                  key={rangeKey}
-                  entries={entries ?? undefined}
-                  days={days ?? undefined}
-                  range={range}
-                />
-              )}
-              {shownPath === "/replay" && (
-                <ReplayPage
-                  key={rangeKey}
-                  entries={entries ?? NO_ENTRIES}
-                  isDetailed={isDetailed}
-                />
-              )}
-              {shownPath === "/export" && (
-                <ExportPage records={records ?? NO_RECORDS} range={range} />
+            <div className="relative">
+              <div
+                aria-busy={isRangePending}
+                className="flex flex-col gap-4 transition-opacity aria-busy:opacity-50 aria-busy:delay-150"
+              >
+                {shownPath === "/" && (
+                  <OverviewPage entries={entries ?? NO_ENTRIES} isDetailed={isDetailed} />
+                )}
+                {shownPath === "/places" && (
+                  <PlacesPage
+                    key={rangeKey}
+                    entries={entries ?? undefined}
+                    days={days ?? undefined}
+                    range={range}
+                  />
+                )}
+                {shownPath === "/replay" && (
+                  <ReplayPage
+                    key={rangeKey}
+                    entries={entries ?? NO_ENTRIES}
+                    isDetailed={isDetailed}
+                  />
+                )}
+                {shownPath === "/export" && (
+                  <ExportPage records={records ?? NO_RECORDS} range={range} />
+                )}
+              </div>
+              {isRangePending && (
+                <div
+                  role="status"
+                  className="pointer-events-none absolute inset-x-0 top-40 z-[1050] flex justify-center transition-opacity delay-150 starting:opacity-0"
+                >
+                  <div className="flex rounded-full border border-default bg-overlay/90 p-3 shadow-overlay">
+                    <Spinner aria-label="読み込み中" />
+                  </div>
+                </div>
               )}
             </div>
             {(shownPath === "/" || shownPath === "/replay") && <PageScrollButton />}
