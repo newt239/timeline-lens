@@ -142,64 +142,38 @@ test("移動距離の大きい区間ほど再生に時間をかけ、変化の�
   expect(pace(0.6)).toBeLessThan(100_000);
 });
 
-test("再生時間は1ヶ月までは1分で、それより長い期間は移動を記録した日数が多いほど延ばす", () => {
+test("期間の長さにかかわらず、同じ移動は同じ速さで再生する", () => {
   const DAY = 86_400_000;
-  const daily = (days: number) =>
-    buildRoute(
-      Array.from({ length: days }, (_, day) =>
-        activity(day * DAY, day * DAY + 1000, [139, 139.1], "IN_TRAIN"),
-      ),
-    );
-  expect(planPlayback(daily(1)).durationMs).toBeCloseTo(60_000, 3);
-  expect(planPlayback(daily(31)).durationMs).toBeCloseTo(60_000, 3);
-  const fiveMonths = planPlayback(daily(155)).durationMs;
-  expect(fiveMonths).toBeGreaterThan(180_000);
-  expect(fiveMonths).toBeLessThan(200_000);
-  expect(planPlayback(daily(1550)).durationMs).toBeGreaterThan(fiveMonths * 5);
-});
-
-test("長い期間でも飛行機の時間は延ばさず、地上の移動だけを延ばす", () => {
-  const DAY = 86_400_000;
-  const days = 310;
-  const route = buildRoute(
-    Array.from({ length: days }, (_, day) =>
-      day === 100
-        ? activity(day * DAY, day * DAY + 40_000_000, [139, 10], "FLYING")
-        : activity(day * DAY, day * DAY + 3_600_000, [139, 139.1], "IN_TRAIN"),
-    ),
-  );
-  const { durationMs, segmentStarts } = planPlayback(route);
-  expect(((segmentStarts[101] ?? 0) - (segmentStarts[100] ?? 0)) * durationMs).toBeCloseTo(3000, 3);
-  expect(durationMs).toBeGreaterThan(280_000);
-});
-
-test("長距離の飛行機は3秒以内で再生し、地上の移動があっても全体を短くする", () => {
   const HOUR = 3_600_000;
-  const flight = activity(2 * HOUR, 14 * HOUR, [139.2, 10], "FLYING");
-  const flightOnly = planPlayback(buildRoute([flight]));
-  expect(flightOnly.durationMs).toBeCloseTo(3000, 3);
-
-  const route = buildRoute([
-    activity(0, HOUR, [139, 139.2], "IN_TRAIN"),
-    flight,
-    activity(15 * HOUR, 16 * HOUR, [10, 10.2], "IN_TRAIN"),
-  ]);
-  const { durationMs, pace } = planPlayback(route);
-  expect(durationMs).toBeCloseTo(30_000, 3);
-  const steps = 3000;
-  const flying = Array.from(
-    { length: steps },
-    (_, index) => positionAt(route, pace(index / steps))?.activityType,
-  ).filter((type) => type === "FLYING").length;
-  expect((flying / steps) * durationMs).toBeCloseTo(3000, -2);
+  const daily = (days: number) =>
+    planPlayback(
+      buildRoute(
+        Array.from({ length: days }, (_, day) =>
+          activity(day * DAY, day * DAY + 2 * HOUR, [139, 143], "IN_TRAIN"),
+        ),
+      ),
+    ).durationMs;
+  const single = daily(1);
+  expect(single).toBeGreaterThan(3000);
+  expect(single).toBeLessThan(5000);
+  expect(daily(31)).toBeCloseTo(single * 31, 3);
+  expect(daily(1550)).toBeCloseTo(single * 1550, 1);
 });
 
-test("国内の距離の飛行機では再生時間を変えない", () => {
-  const route = buildRoute([
-    activity(0, 1000, [139, 139.2], "IN_TRAIN"),
-    activity(2000, 8000, [139.2, 130], "FLYING"),
-  ]);
-  expect(planPlayback(route).durationMs).toBeCloseTo(60_000, 3);
+test("移動が少ない期間でも3秒はかけて再生する", () => {
+  const route = buildRoute([activity(0, 60_000, [139, 139.001], "WALKING")]);
+  expect(planPlayback(route).durationMs).toBeCloseTo(3000, 3);
+});
+
+test("長距離の飛行機は3秒で再生し、前後の移動の速さは変えない", () => {
+  const HOUR = 3_600_000;
+  const train = activity(0, 2 * HOUR, [135, 139.2], "IN_TRAIN");
+  const flight = activity(2 * HOUR, 14 * HOUR, [139.2, 10], "FLYING");
+  expect(planPlayback(buildRoute([flight])).durationMs).toBeCloseTo(3000, 3);
+  const trainMs = planPlayback(buildRoute([train])).durationMs;
+  const { durationMs, segmentStarts } = planPlayback(buildRoute([train, flight]));
+  expect(durationMs).toBeCloseTo(trainMs + 3000, 3);
+  expect((segmentStarts[1] ?? 0) * durationMs).toBeCloseTo(trainMs, 3);
 });
 
 const flightCamera = (lng: number) => {

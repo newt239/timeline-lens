@@ -304,6 +304,29 @@ const ARRAY_GROUPS: Record<string, { group: RecordGroup; format?: TimelineFormat
   timelineObjects: { format: "legacy", group: "timelineObjects" },
 };
 
+export const dedupeEntries = (entries: TimelineEntry[]) =>
+  [
+    ...new Map(
+      entries.map((entry) => [`${entry.kind}:${entry.start}:${entry.end}`, entry]),
+    ).values(),
+  ].toSorted((a, b) => a.start - b.start || a.end - b.end);
+
+export const parseRecords = (records: RawRecord[]): TimelineEntry[] => {
+  const fixes = records
+    .filter(({ group }) => group === "rawSignals")
+    .map(({ data }) => parsePositionFix(data))
+    .filter((fix) => fix !== undefined);
+  return dedupeEntries([
+    ...records.flatMap(({ data, group }) => {
+      if (group === "rawSignals") {
+        return [];
+      }
+      return group === "timelineObjects" ? parseLegacyObject(data) : parseSemanticSegment(data);
+    }),
+    ...groupPositionFixes(fixes),
+  ]);
+};
+
 export const createTimelineExtractor = () => {
   const entries: TimelineEntry[] = [];
   const records: RawRecord[] = [];

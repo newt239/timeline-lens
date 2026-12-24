@@ -1,10 +1,11 @@
 import { rangeBounds, toDateKey } from "#/lib/date";
 import { prepareDataset } from "#/lib/timeline/dataset";
+import { parseRecords } from "#/lib/timeline/parse";
 
 import type { DateRange } from "#/lib/date";
 import type { ParsedDataset, PreparedDataset } from "#/lib/timeline/dataset";
 import type { DayStats } from "#/lib/timeline/stats";
-import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
+import type { RawRecord, TimelineEntry, TrackPath } from "#/lib/timeline/types";
 
 const ENTRY_STORES = {
   activity: "activities",
@@ -15,7 +16,7 @@ const ENTRY_STORES = {
 const RANGED_STORES = [...Object.values(ENTRY_STORES), "records"];
 const ALL_STORES = [...RANGED_STORES, "days", "meta"];
 
-const DATASET_VERSION = 3;
+const DATASET_VERSION = 4;
 
 const SAVE_BATCH_SIZE = 5000;
 
@@ -167,9 +168,42 @@ const inRange = (start: number, { from, to }: DateRange) => {
   return start >= bounds.start && start < bounds.end;
 };
 
+const lastActivityEnd = (entries: TimelineEntry[]) =>
+  entries.reduce(
+    (latest, entry) => (entry.kind === "activity" ? Math.max(latest, entry.end) : latest),
+    Number.NEGATIVE_INFINITY,
+  );
+
+const trimPaths = (entries: TimelineEntry[], until: number) =>
+  entries.flatMap((entry): TrackPath[] => {
+    if (entry.kind !== "path") {
+      return [];
+    }
+    const kept = entry.times.flatMap((time, index) => {
+      const point = entry.points[index];
+      return point && time <= until ? [{ point, time }] : [];
+    });
+    return kept.length > 0
+      ? [
+          {
+            ...entry,
+            end: Math.min(entry.end, until),
+            points: kept.map(({ point }) => point),
+            times: kept.map(({ time }) => time),
+          },
+        ]
+      : [];
+  });
+
 export const memorySource = ({ entries, records, days }: PreparedDataset): DatasetSource => ({
   days: cachedQuery(async ({ from, to }) => days.filter((day) => day.key >= from && day.key <= to)),
-  entries: cachedQuery(async (range) => entries.filter((entry) => inRange(entry.start, range))),
+  entries: cachedQuery(async (range) => {
+    const { end } = rangeBounds(range);
+    const selected = entries.filter((entry) => inRange(entry.start, range));
+    const until = lastActivityEnd(selected);
+    const following = entries.filter((entry) => entry.start >= end && entry.start <= until);
+    return [...selected, ...trimPaths(following, until)];
+  }),
   fullRange: datasetRange(entries),
   records: cachedQuery(async (range) => {
     const { start, end } = rangeBounds(range);
@@ -206,11 +240,16 @@ export const migrateStoredDataset = async () => {
   if (!meta || meta.version === DATASET_VERSION) {
     return;
   }
-  const entries = await readRanged<TimelineEntry>(Object.values(ENTRY_STORES), -Infinity, Infinity);
-  const records = await readRanged<RawRecord>(["records"], -Infinity, Infinity);
+  const records = (await readRanged<RawRecord>(["records"], -Infinity, Infinity)).toSorted(byStart);
+  const parsedEntries = parseRecords(records);
   const parsed: ParsedDataset = {
-    entries: entries.toSorted(byStart),
-    records: records.toSorted(byStart),
+    entries:
+      parsedEntries.length > 0
+        ? parsedEntries
+        : (
+            await readRanged<TimelineEntry>(Object.values(ENTRY_STORES), -Infinity, Infinity)
+          ).toSorted(byStart),
+    records,
   };
   await saveDataset(prepareDataset(parsed));
 };
@@ -240,7 +279,10 @@ export const loadStoredSource = async (migrate: () => Promise<void>) => {
     entries: cachedQuery(async (range) => {
       const { start, end } = rangeBounds(range);
       const entries = await readRanged<TimelineEntry>(Object.values(ENTRY_STORES), start, end);
-      return entries.toSorted(byStart);
+      const until = lastActivityEnd(entries);
+      const following =
+        until > end ? await readRanged<TimelineEntry>([ENTRY_STORES.path], end, until) : [];
+      return [...entries, ...trimPaths(following, until)].toSorted(byStart);
     }),
     fullRange: meta.fullRange,
     records: cachedQuery(async (range) => {

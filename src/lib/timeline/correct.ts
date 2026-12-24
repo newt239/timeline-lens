@@ -1,10 +1,11 @@
 import { haversineMeters } from "#/lib/geo";
-import { activityTrack, buildTrack } from "#/lib/timeline/route";
+import { activityTrack, buildTrack, firstIndexAtOrAbove } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
+import type { Track } from "#/lib/timeline/route";
 import type { Activity, TimelineEntry, TrackPath, Visit } from "#/lib/timeline/types";
 
-type SpeedRule = { base: number; cap: number; sustained?: number };
+type SpeedRule = { base: number; cap: number; sustained?: number; averageFactor?: number };
 
 type Fix = { point: LatLng; time: number };
 
@@ -32,7 +33,7 @@ const SPEED_RULES: Record<string, SpeedRule> = {
   CYCLING: { base: 45, cap: 60, sustained: 30 },
   FLYING: { base: 1100, cap: 1100 },
   IN_BUS: { base: 90, cap: 120 },
-  IN_FERRY: { base: 60, cap: 90 },
+  IN_FERRY: { averageFactor: 1.3, base: 60, cap: 90 },
   IN_PASSENGER_VEHICLE: { base: 130, cap: 200 },
   IN_SUBWAY: { base: 100, cap: 120 },
   IN_TRAIN: { base: 130, cap: 330 },
@@ -40,7 +41,7 @@ const SPEED_RULES: Record<string, SpeedRule> = {
   IN_VEHICLE: { base: 130, cap: 330 },
   MOTORCYCLING: { base: 130, cap: 200 },
   RUNNING: { base: 30, cap: 30, sustained: 20 },
-  SAILING: { base: 60, cap: 90 },
+  SAILING: { averageFactor: 1.3, base: 60, cap: 90 },
   STILL: { base: 20, cap: 20, sustained: 8 },
   WALKING: { base: 20, cap: 20, sustained: 8 },
 };
@@ -61,7 +62,10 @@ const speedLimit = (activity: Activity) => {
   const rule = ruleOf(activity.activityType);
   const average =
     haversineMeters(activity.from, activity.to) / durationOf(activity.start, activity.end);
-  return Math.min(rule.cap * KMH, Math.max(rule.base * KMH, average * AVERAGE_SPEED_FACTOR));
+  return Math.min(
+    rule.cap * KMH,
+    Math.max(rule.base * KMH, average * (rule.averageFactor ?? AVERAGE_SPEED_FACTOR)),
+  );
 };
 
 const reachable = (from: Fix, to: Fix, limit: number) =>
@@ -108,6 +112,50 @@ const correctEndpoints = (activity: Activity, { before, after }: Neighbors): Act
   );
   return from === activity.from && to === activity.to ? activity : { ...activity, from, to };
 };
+
+const nearestFix = ({ points, times }: Track, time: number): Fix | undefined => {
+  const index = firstIndexAtOrAbove(times, time);
+  const previous = times[index - 1] ?? -Infinity;
+  const nearest = time - previous < (times[index] ?? Infinity) - time ? index - 1 : index;
+  const point = points[nearest];
+  const fixTime = times[nearest];
+  return point && fixTime !== undefined && Math.abs(fixTime - time) <= ADJACENT_GAP_MS
+    ? { point, time: fixTime }
+    : undefined;
+};
+
+const joinEndpoint = (endpoint: Fix, neighbor: Fix | undefined, track: Track, limit: number) => {
+  if (!neighbor || Math.abs(neighbor.time - endpoint.time) > ADJACENT_GAP_MS) {
+    return endpoint.point;
+  }
+  const witness = nearestFix(track, endpoint.time);
+  return witness &&
+    !reachable(endpoint, neighbor, limit) &&
+    !reachable(endpoint, witness, limit) &&
+    reachable(neighbor, witness, limit)
+    ? neighbor.point
+    : endpoint.point;
+};
+
+const joinActivities = (activities: Activity[], track: Track) =>
+  activities.map((activity, index): Activity => {
+    const limit = speedLimit(activity);
+    const before = activities[index - 1];
+    const after = activities[index + 1];
+    const from = joinEndpoint(
+      { point: activity.from, time: activity.start },
+      before && { point: before.to, time: before.end },
+      track,
+      limit,
+    );
+    const to = joinEndpoint(
+      { point: activity.to, time: activity.end },
+      after && { point: after.from, time: after.start },
+      track,
+      limit,
+    );
+    return from === activity.from && to === activity.to ? activity : { ...activity, from, to };
+  });
 
 const relabelImpossibleWalk = (activity: Activity): Activity => {
   const rule = ruleOf(activity.activityType);
@@ -206,6 +254,37 @@ const isSpikeRun = (
   );
 };
 
+const isDetachedRun = (
+  before: number[],
+  run: number[],
+  after: number[],
+  fixes: Fix[],
+  contexts: Context[],
+) => {
+  const [previous, beforePrevious] = before;
+  const [following, afterFollowing] = after;
+  const first = run[0]!;
+  const last = run.at(-1)!;
+  if (previous === undefined || following === undefined || contexts[first]!.isHumanPowered) {
+    return false;
+  }
+  const connects = (from: number, to: number) =>
+    reachable(fixes[from]!, fixes[to]!, Math.max(contexts[from]!.limit, contexts[to]!.limit));
+  if (!connects(previous, following)) {
+    return false;
+  }
+  return (
+    (afterFollowing !== undefined &&
+      !connects(last, following) &&
+      !connects(last, afterFollowing) &&
+      connects(following, afterFollowing)) ||
+    (beforePrevious !== undefined &&
+      !connects(previous, first) &&
+      !connects(beforePrevious, first) &&
+      connects(beforePrevious, previous))
+  );
+};
+
 const removeSpikes = (fixes: Fix[], contexts: Context[]) => {
   let kept = fixes.map((_, index) => index);
   for (let pass = 0; pass < MAX_SPIKE_PASSES; pass += 1) {
@@ -219,7 +298,10 @@ const removeSpikes = (fixes: Fix[], contexts: Context[]) => {
       if (
         previous === undefined ||
         following === undefined ||
-        !isSpikeRun(previous, run, following, fixes, contexts)
+        !(
+          isSpikeRun(previous, run, following, fixes, contexts) ||
+          isDetachedRun(next.slice(-2).toReversed(), run, kept.slice(end, end + 2), fixes, contexts)
+        )
       ) {
         next.push(...run);
       }
@@ -319,20 +401,16 @@ export const correctEntries = (entries: TimelineEntry[]): TimelineEntry[] => {
     .filter((entry) => entry.kind === "activity")
     .toSorted((a, b) => a.start - b.start);
   const neighbors = adjacentVisits(visits, originals);
-  const activities = originals.map((activity) =>
-    correctActivityPath(
-      relabelImpossibleWalk(
-        correctEndpoints(
-          activity,
-          neighbors.get(activity) ?? { after: undefined, before: undefined },
-        ),
-      ),
-    ),
+  const paths = entries.filter((entry) => entry.kind === "path");
+  const rawTrack = buildTrack(paths);
+  const anchored = originals.map((activity) =>
+    correctEndpoints(activity, neighbors.get(activity) ?? { after: undefined, before: undefined }),
+  );
+  const activities = joinActivities(anchored, rawTrack).map((activity) =>
+    correctActivityPath(relabelImpossibleWalk(activity)),
   );
   const contextAt = createContextLookup(activities, visits);
 
-  const paths = entries.filter((entry) => entry.kind === "path");
-  const rawTrack = buildTrack(paths);
   const kept = filterFixes(
     rawTrack.points.map((point, index) => ({ point, time: rawTrack.times[index] ?? 0 })),
     contextAt,
