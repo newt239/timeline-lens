@@ -3,7 +3,7 @@ import { haversineMeters } from "#/lib/geo";
 import type { LatLng } from "#/lib/geo";
 import type { Activity, TimelineEntry } from "#/lib/timeline/types";
 
-type Track = { points: LatLng[]; times: number[] };
+export type Track = { points: LatLng[]; times: number[] };
 
 export type RouteSegment = Track & {
   activityType: string;
@@ -27,7 +27,7 @@ export type RoutePosition = {
   activityType: string;
 };
 
-const firstIndexAtOrAbove = (values: number[], target: number) => {
+export const firstIndexAtOrAbove = (values: number[], target: number) => {
   let low = 0;
   let high = values.length;
   while (low < high) {
@@ -120,15 +120,6 @@ export const buildRoute = (entries: TimelineEntry[]): Route => {
   };
 };
 
-const BASE_PLAYBACK_MS = 60_000;
-const DAY_MS = 86_400_000;
-const BASE_SPAN_DAYS = 31;
-
-const recordedDays = (route: Route) =>
-  new Set(route.segments.map(({ times }) => Math.floor((times[0] ?? 0) / DAY_MS))).size;
-
-const recordedRatio = (route: Route) => Math.max(1, recordedDays(route) / BASE_SPAN_DAYS);
-
 const lerp = (from: number, to: number, ratio: number) => from + (to - from) * ratio;
 
 export const positionAt = (route: Route, clock: number): RoutePosition | undefined => {
@@ -169,16 +160,15 @@ export const positionAt = (route: Route, clock: number): RoutePosition | undefin
   };
 };
 
-const TIME_WEIGHT = 0.1;
-
 export type Pace = (progress: number) => number;
 
 export type Playback = { durationMs: number; pace: Pace; segmentStarts: number[] };
 
+const PLAYBACK_MS_PER_METER = 11 / 1000;
+const PLAYBACK_MS_PER_CLOCK_MS = 60 / 3_600_000;
+const MIN_PLAYBACK_MS = 3000;
 const LONG_FLIGHT_METERS = 2_000_000;
 const LONG_FLIGHT_MS = 3000;
-const DURATION_GROWTH = 0.72;
-const MIN_DURATION_RATIO = 0.5;
 const FLIGHT_RAMP_MS = 1000;
 
 export const isFlight = (segment: RouteSegment) => segment.activityType === "FLYING";
@@ -200,66 +190,32 @@ const easeFlight = (elapsed: number, duration: number) => {
 };
 
 export const planPlayback = (route: Route): Playback => {
-  const ratio = recordedRatio(route);
-  const baseMs = BASE_PLAYBACK_MS * Math.sqrt(ratio);
-  const distanceWeight = route.totalDistance > 0 ? 1 - TIME_WEIGHT : 0;
-  const plans = route.segments.map((segment) => {
-    const elapsed = segment.clocks.map(
-      (clock, index) =>
-        baseMs *
-        ((1 - distanceWeight) * (clock / Math.max(1, route.totalClock)) +
-          distanceWeight * ((segment.distances[index] ?? 0) / Math.max(1, route.totalDistance))),
-    );
-    const start = elapsed[0] ?? 0;
-    const offsets = elapsed.map((ms) => ms - start);
-    return {
-      isFlying: isFlight(segment),
-      isLong: isLongFlight(segment),
-      ms: offsets.at(-1) ?? 0,
-      offsets,
-    };
-  });
-
-  let longMs = 0;
-  let savedMs = 0;
-  let shortFlightMs = 0;
-  let groundMs = 0;
-  for (const { isFlying, isLong, ms } of plans) {
-    if (isLong) {
-      longMs += Math.min(ms, LONG_FLIGHT_MS);
-      savedMs += Math.max(0, ms - LONG_FLIGHT_MS);
-    } else if (isFlying) {
-      shortFlightMs += ms;
-    } else {
-      groundMs += ms;
-    }
-  }
-  const otherMs = shortFlightMs + groundMs;
-  const otherScale =
-    otherMs > 0 ? Math.max(1, (baseMs * MIN_DURATION_RATIO - longMs) / otherMs) : 1;
-  const fullMs =
-    BASE_PLAYBACK_MS * ratio ** DURATION_GROWTH -
-    Math.min(savedMs, BASE_PLAYBACK_MS * MIN_DURATION_RATIO);
-  const groundScale =
-    groundMs > 0
-      ? Math.max(otherScale, (fullMs - longMs - shortFlightMs * otherScale) / groundMs)
-      : 1;
-
   const clocks = route.segments.flatMap((segment) => segment.clocks);
   const times: number[] = [];
   const starts: number[] = [];
   const flights: { start: number; end: number }[] = [];
   let durationMs = 0;
-  for (const { isFlying, isLong, ms, offsets } of plans) {
-    const flightScale = isLong ? Math.min(1, LONG_FLIGHT_MS / ms) : otherScale;
-    const scale = isFlying ? flightScale : groundScale;
-    for (const offset of offsets) {
-      times.push(durationMs + offset * scale);
-    }
+  const plans = route.segments.map((segment) => {
+    const elapsed = segment.clocks.map(
+      (clock, index) =>
+        clock * PLAYBACK_MS_PER_CLOCK_MS + (segment.distances[index] ?? 0) * PLAYBACK_MS_PER_METER,
+    );
+    const first = elapsed[0] ?? 0;
+    const ms = (elapsed.at(-1) ?? first) - first;
+    const scale = isLongFlight(segment) ? Math.min(1, LONG_FLIGHT_MS / ms) : 1;
+    return { elapsed, first, ms, scale, segment };
+  });
+  const plannedMs = plans.reduce((sum, { ms, scale }) => sum + ms * scale, 0);
+  const stretch = Math.max(1, MIN_PLAYBACK_MS / Math.max(1, plannedMs));
+  for (const { elapsed, first, ms, scale: baseScale, segment } of plans) {
+    const scale = baseScale * stretch;
     const start = durationMs;
+    for (const at of elapsed) {
+      times.push(start + (at - first) * scale);
+    }
     starts.push(start);
     durationMs += ms * scale;
-    if (isFlying && ms > 0) {
+    if (isFlight(segment) && ms > 0) {
       flights.push({ end: durationMs, start });
     }
   }
