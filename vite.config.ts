@@ -3,20 +3,23 @@ import react from "@vitejs/plugin-react";
 import path from "node:path";
 import { defineConfig } from "vite-plus";
 
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https://tile.openstreetmap.org",
-  "connect-src 'self'",
-  "font-src 'self'",
-  "frame-src 'none'",
-  "worker-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-].join("; ");
+const NETLIFY_DRAWER_ORIGIN = "https://app.netlify.com";
+
+const contentSecurityPolicy = (allowNetlifyDrawer: boolean) =>
+  [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https://tile.openstreetmap.org",
+    "connect-src 'self'",
+    "font-src 'self'",
+    `frame-src ${allowNetlifyDrawer ? NETLIFY_DRAWER_ORIGIN : "'none'"}`,
+    "worker-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
 
 type AssetEmitter = {
   emitFile: (file: { fileName: string; source: string; type: "asset" }) => string;
@@ -24,11 +27,12 @@ type AssetEmitter = {
 
 const netlifyHeaders = () => ({
   generateBundle(this: AssetEmitter) {
+    const isProduction = (process.env.CONTEXT ?? "production") === "production";
     this.emitFile({
       fileName: "_headers",
       source: [
         "/*",
-        `  Content-Security-Policy: ${CONTENT_SECURITY_POLICY}`,
+        `  Content-Security-Policy: ${contentSecurityPolicy(!isProduction)}`,
         "  Referrer-Policy: strict-origin-when-cross-origin",
         "  X-Content-Type-Options: nosniff",
         "  Permissions-Policy: geolocation=(), camera=(), microphone=()",
