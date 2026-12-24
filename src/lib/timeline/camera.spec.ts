@@ -1,0 +1,114 @@
+import { expect, test } from "vite-plus/test";
+
+import { toWorld } from "#/lib/geo";
+import { planCameraPath, planOverview } from "#/lib/timeline/camera";
+import { buildRoute, planPlayback, positionAt } from "#/lib/timeline/route";
+
+import type { LatLng } from "#/lib/geo";
+import type { Camera } from "#/lib/timeline/camera";
+import type { TimelineEntry } from "#/lib/timeline/types";
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const HOME = { lat: 35.66, lng: 139.7 };
+const WORK = { lat: 35.68, lng: 139.77 };
+const VIEWPORT = { height: 600, width: 1000 };
+
+const move = (day: number, hour: number, from: LatLng, to: LatLng): TimelineEntry => ({
+  activityType: "IN_TRAIN",
+  distanceMeters: 0,
+  end: day * DAY + (hour + 1) * HOUR,
+  from,
+  kind: "activity",
+  path: [],
+  start: day * DAY + hour * HOUR,
+  to,
+});
+
+const commute = (day: number) => [move(day, 8, HOME, WORK), move(day, 18, WORK, HOME)];
+
+const replay = (entries: TimelineEntry[], isSteady = true) => {
+  const route = buildRoute(entries);
+  const playback = planPlayback(route);
+  const camera = planCameraPath(route, playback, playback.durationMs, {
+    isSteady,
+    viewport: VIEWPORT,
+  });
+  const frames = Array.from({ length: 6001 }, (_, index) => {
+    const progress = index / 6000;
+    return { camera: camera(progress)!, position: positionAt(route, playback.pace(progress))! };
+  });
+  return { frames, route };
+};
+
+const screenOffset = ({ center, zoom }: Camera, point: LatLng) => {
+  const scale = 256 * 2 ** zoom;
+  const from = toWorld(center);
+  const to = toWorld(point);
+  return { x: (to.x - from.x) * scale, y: (to.y - from.y) * scale };
+};
+
+test("主要な行動圏の中では地図を動かさない", () => {
+  const { frames } = replay([
+    ...Array.from({ length: 20 }, (_, day) => commute(day)).flat(),
+    move(20, 8, HOME, { lat: 34.7, lng: 135.5 }),
+  ]);
+  const commuting = frames.filter(({ position }) => position.time < 20 * DAY);
+  const lngs = commuting.map(({ camera }) => camera.center.lng);
+  expect(commuting.length).toBeGreaterThan(100);
+  expect(Math.max(...lngs) - Math.min(...lngs)).toBeLessThan(1e-9);
+});
+
+test("行動圏から出るときは現在地を画面内に保ったまま中央へ寄せ、地図を急に動かさない", () => {
+  const { frames } = replay([
+    ...Array.from({ length: 20 }, (_, day) => commute(day)).flat(),
+    move(20, 8, HOME, { lat: 34.7, lng: 135.5 }),
+  ]);
+  for (const { camera, position } of frames) {
+    const { x, y } = screenOffset(camera, position.point);
+    expect(Math.abs(x)).toBeLessThan(VIEWPORT.width * 0.45);
+    expect(Math.abs(y)).toBeLessThan(VIEWPORT.height * 0.45);
+  }
+  const last = frames.at(-1)!;
+  expect(Math.abs(screenOffset(last.camera, last.position.point).x)).toBeLessThan(1);
+});
+
+test("通った範囲が画面に収まるときは最後まで地図を動かさない", () => {
+  const { frames } = replay([move(0, 8, HOME, { lat: 35.6601, lng: 139.7001 })]);
+  expect(new Set(frames.map(({ camera }) => camera.center.lng)).size).toBe(1);
+});
+
+test("最後の全体表示では通ったところがすべて画面に収まる", () => {
+  const { frames, route } = replay([
+    ...commute(0),
+    move(1, 8, HOME, { lat: 43.06, lng: 141.35 }),
+    move(2, 8, { lat: 43.06, lng: 141.35 }, { lat: 26.21, lng: 127.68 }),
+  ]);
+  const { camera } = frames.at(-1)!;
+  const overview = planOverview(route, camera, VIEWPORT);
+  expect(overview(0).zoom).toBe(camera.zoom);
+  expect(overview(0).center.lat).toBeCloseTo(camera.center.lat, 9);
+  expect(overview(1).zoom).toBeLessThan(camera.zoom);
+  for (const { points } of route.segments) {
+    for (const point of points) {
+      const { x, y } = screenOffset(overview(1), point);
+      expect(Math.abs(x)).toBeLessThanOrEqual(VIEWPORT.width / 2);
+      expect(Math.abs(y)).toBeLessThanOrEqual(VIEWPORT.height / 2);
+    }
+  }
+});
+
+test("揺れを抑えないときは現在地を常に中央に置き、倍率は抑えるときと同じにする", () => {
+  const entries = [
+    ...Array.from({ length: 20 }, (_, day) => commute(day)).flat(),
+    move(20, 8, HOME, { lat: 34.7, lng: 135.5 }),
+  ];
+  const steady = replay(entries).frames;
+  const centered = replay(entries, false).frames;
+  expect(centered.map(({ camera }) => camera.zoom)).toStrictEqual(
+    steady.map(({ camera }) => camera.zoom),
+  );
+  for (const { camera, position } of centered) {
+    expect(camera.center.lng).toBeCloseTo(position.point.lng, 9);
+  }
+});
