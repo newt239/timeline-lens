@@ -168,7 +168,7 @@ const PLAYBACK_MS_PER_METER = 11 / 1000;
 const PLAYBACK_MS_PER_CLOCK_MS = 60 / 3_600_000;
 const MIN_PLAYBACK_MS = 3000;
 const LONG_FLIGHT_METERS = 2_000_000;
-const LONG_FLIGHT_MS = 3000;
+const MAX_FLIGHT_MS = 3000;
 const FLIGHT_RAMP_MS = 1000;
 
 export const isFlight = (segment: RouteSegment) => segment.activityType === "FLYING";
@@ -202,7 +202,7 @@ export const planPlayback = (route: Route): Playback => {
     );
     const first = elapsed[0] ?? 0;
     const ms = (elapsed.at(-1) ?? first) - first;
-    const scale = isLongFlight(segment) ? Math.min(1, LONG_FLIGHT_MS / ms) : 1;
+    const scale = isFlight(segment) ? Math.min(1, MAX_FLIGHT_MS / Math.max(1, ms)) : 1;
     return { elapsed, first, ms, scale, segment };
   });
   const plannedMs = plans.reduce((sum, { ms, scale }) => sum + ms * scale, 0);
