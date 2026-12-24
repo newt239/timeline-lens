@@ -55,6 +55,7 @@ const NOT_TRAVELED: LatLngTuple[] = [];
 const BACKGROUND_PANE = { zIndex: 400 };
 const CASING_PANE = { zIndex: 405 };
 const TRAVELED_PANE = { zIndex: 410 };
+const RECENT_PANE = { zIndex: 415 };
 
 const BLOCK_SEGMENTS = 100;
 
@@ -70,20 +71,6 @@ const MARKER_OPTIONS = {
   fillOpacity: 1,
   interactive: false,
   weight: 3,
-};
-
-const groupByColor = (route: Route, first: number, last: number) => {
-  const groups = new Map<string, LatLngTuple[][]>();
-  for (let index = first; index <= last; index += 1) {
-    const segment = route.segments[index];
-    if (segment) {
-      const color = activityColor(segment.activityType);
-      const lines = groups.get(color) ?? [];
-      lines.push(segment.points.map(toTuple));
-      groups.set(color, lines);
-    }
-  }
-  return [...groups.entries()].map(([color, positions]) => ({ color, positions }));
 };
 
 const memoByColor = <T,>(create: (color: string) => T) => {
@@ -120,6 +107,7 @@ const traveledOptions = memoByColor(
 
 const thinnedRenderers = () => ({
   background: lazyCanvas("replay-background"),
+  recent: lazyCanvas("replay-traveled-recent"),
   traveled: lazyCanvas("replay-traveled"),
 });
 
@@ -165,10 +153,11 @@ export const RouteReplayMap = ({
     return isThinned && zoom !== undefined
       ? thinSequence(
           route.segments.map((segment) => segment.points),
+          colors,
           routeCellSize(zoom, lat),
         )
       : undefined;
-  }, [route, isThinned, zoom]);
+  }, [route, colors, isThinned, zoom]);
 
   const bounds = useMemo(
     () =>
@@ -196,15 +185,14 @@ export const RouteReplayMap = ({
     [route, isThinned, runs, colors],
   );
   const completedEnd = position ? segmentIndex : 0;
-  const blocks = runs
-    ? Array.from({ length: Math.ceil(completedEnd / BLOCK_SEGMENTS) }, (_, block) => ({
-        end: Math.min(completedEnd, (block + 1) * BLOCK_SEGMENTS),
-        start: block * BLOCK_SEGMENTS,
-      }))
-    : [];
+  const recentStart = completedEnd - (completedEnd % BLOCK_SEGMENTS);
+  const blockStarts = Array.from(
+    { length: recentStart / BLOCK_SEGMENTS },
+    (_, block) => block * BLOCK_SEGMENTS,
+  );
   const completed = useMemo(
-    () => (isThinned ? [] : groupByColor(route, 0, completedEnd - 1)),
-    [route, isThinned, completedEnd],
+    () => (isThinned ? [] : background.slice(0, completedEnd)),
+    [background, isThinned, completedEnd],
   );
   const current = route.segments[segmentIndex];
   const currentPositions =
@@ -262,21 +250,34 @@ export const RouteReplayMap = ({
         <Polyline positions={casing} pathOptions={CASING_OPTIONS} />
       </Pane>
       <Pane name="replay-traveled" style={TRAVELED_PANE}>
-        {completed.map(({ color, positions }) => (
-          <Polyline key={color} positions={positions} pathOptions={traveledOptions(color)} />
+        {completed.map(({ color, key, positions }) => (
+          <Polyline key={key} positions={positions} pathOptions={traveledOptions(color)} />
         ))}
         {runs &&
-          blocks.map(({ start, end }) => (
+          blockStarts.map((start) => (
             <TraveledBlock
-              key={start}
+              key={`${zoom}-${start}`}
               runs={runs}
               colors={colors}
               start={start}
-              end={end}
+              end={start + BLOCK_SEGMENTS}
               optionsOf={traveledOptions}
               renderer={renderers?.traveled}
             />
           ))}
+      </Pane>
+      <Pane name="replay-traveled-recent" style={RECENT_PANE}>
+        {runs && (
+          <TraveledBlock
+            key={`${zoom}-${recentStart}`}
+            runs={runs}
+            colors={colors}
+            start={recentStart}
+            end={completedEnd}
+            optionsOf={traveledOptions}
+            renderer={renderers?.recent}
+          />
+        )}
       </Pane>
       <Pane name="replay-current" style={CURRENT_PANE}>
         <Polyline positions={currentPositions} pathOptions={CASING_OPTIONS} />

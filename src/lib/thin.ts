@@ -336,24 +336,29 @@ export const worldBoundsOf = (corners: LatLng[], padding: number): WorldBounds =
   return { maxX: maxX + padX, maxY: maxY + padY, minX: minX - padX, minY: minY - padY };
 };
 
-export const thinSequence = (lines: LatLng[][], cellSize: number): LatLng[][][] => {
+export const thinSequence = (
+  lines: LatLng[][],
+  groups: string[],
+  cellSize: number,
+): LatLng[][][] => {
   const cellOf = createCells(cellSize);
-  const edges = new Map<number, Set<number>>();
-  const claim = (a: number, b: number) => {
+  const edges = new Map<number, Map<number, string>>();
+  const claim = (a: number, b: number, group: string) => {
     const [low, high] = a < b ? [a, b] : [b, a];
     let row = edges.get(low);
     if (!row) {
-      row = new Set();
+      row = new Map();
       edges.set(low, row);
     }
-    if (row.has(high)) {
+    if (row.get(high) === group) {
       return false;
     }
-    row.add(high);
+    row.set(high, group);
     return true;
   };
   const vertexOf = (point: LatLng): Vertex => ({ point, ...toWorld(point) });
-  return lines.map((points) => {
+  return lines.map((points, lineIndex) => {
+    const group = groups[lineIndex] ?? "";
     const runs: LatLng[][] = [];
     if (points.length === 0) {
       return runs;
@@ -376,7 +381,7 @@ export const thinSequence = (lines: LatLng[][], cellSize: number): LatLng[][][] 
         if (current === previous) {
           continue;
         }
-        if (claim(previous.key, current.key)) {
+        if (claim(previous.key, current.key, group)) {
           if (!run) {
             run = [previous.point];
             runs.push(run);
