@@ -165,6 +165,15 @@ test("移動が少ない期間でも3秒はかけて再生する", () => {
   expect(planPlayback(route).durationMs).toBeCloseTo(3000, 3);
 });
 
+test("国内の距離の飛行機も3秒以内で再生する", () => {
+  const HOUR = 3_600_000;
+  const flightMs = (lng: number) =>
+    planPlayback(buildRoute([activity(0, 2 * HOUR, [139.8, lng], "FLYING")])).durationMs;
+  for (const lng of [134, 131, 120]) {
+    expect(flightMs(lng)).toBeCloseTo(3000, 3);
+  }
+});
+
 test("長距離の飛行機は3秒で再生し、前後の移動の速さは変えない", () => {
   const HOUR = 3_600_000;
   const train = activity(0, 2 * HOUR, [135, 139.2], "IN_TRAIN");
