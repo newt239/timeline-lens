@@ -14,7 +14,7 @@ export const PageNav = ({ items, activePath }: Props) => {
   return (
     <nav
       aria-label="ページ"
-      className="fixed inset-x-3 bottom-3 z-[1100] pb-[env(safe-area-inset-bottom)] lg:inset-x-auto lg:top-1/2 lg:bottom-auto lg:left-4 lg:-translate-y-1/2 lg:pb-0"
+      className="fixed inset-x-3 bottom-3 z-[1100] pb-[env(safe-area-inset-bottom)] lg:inset-x-auto lg:top-1/2 lg:bottom-auto lg:left-[calc(1rem+max(0px,(100%-79rem)/2))] lg:-translate-y-1/2 lg:pb-0"
     >
       <div className="mx-auto flex max-w-md items-center gap-1 rounded-full border border-default bg-overlay/90 p-1.5 shadow-overlay backdrop-blur-md lg:w-24 lg:flex-col lg:rounded-3xl lg:p-2">
         {items.map(({ icon: ItemIcon, label, path }) => {

@@ -208,67 +208,71 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
           </Button>
         </section>
       </MapCard>
-      <ReplayOptions />
-      <Card>
-        <Card.Header>
-          <Card.Title className="text-lg font-bold">動画の書き出し</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <ToggleButtonGroup
-              aria-label="縦横比"
-              size="sm"
-              selectionMode="single"
-              disallowEmptySelection
-              isDisabled={videoProgress !== undefined}
-              selectedKeys={new Set([aspect])}
-              onSelectionChange={(keys) => {
-                const [next = "16:9"] = [...keys].map(String);
-                setSearchParams({ aspect: next === "16:9" ? undefined : next });
-              }}
-            >
-              {ASPECTS.map((item, index) => (
-                <ToggleButton key={item} id={item} className="tabular-nums">
-                  {index > 0 && <ToggleButtonGroup.Separator />}
-                  {item}
-                </ToggleButton>
-              ))}
-            </ToggleButtonGroup>
-            <Button
-              variant="primary"
-              isDisabled={!CAN_EXPORT_VIDEO || videoProgress !== undefined}
-              onPress={() => {
-                void exportVideo();
-              }}
-            >
-              <FilmStripIcon aria-hidden weight="bold" />
-              動画を書き出す
-            </Button>
-          </div>
-          {videoProgress && (
-            <ProgressBar
-              aria-label={videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
-              value={Math.round(videoProgress.ratio * 100)}
-            >
-              <Label className="text-sm font-bold">
-                {videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
-              </Label>
-              <ProgressBar.Output />
-              <ProgressBar.Track>
-                <ProgressBar.Fill />
-              </ProgressBar.Track>
-            </ProgressBar>
-          )}
-          {videoError && (
-            <Alert status="danger">
-              <Alert.Indicator />
-              <Alert.Content>
-                <Alert.Title>{videoError}</Alert.Title>
-              </Alert.Content>
-            </Alert>
-          )}
-        </Card.Content>
-      </Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ReplayOptions />
+        <Card>
+          <Card.Header>
+            <Card.Title className="text-lg font-bold">動画の書き出し</Card.Title>
+          </Card.Header>
+          <Card.Content className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <ToggleButtonGroup
+                aria-label="縦横比"
+                size="sm"
+                selectionMode="single"
+                disallowEmptySelection
+                isDisabled={videoProgress !== undefined}
+                selectedKeys={new Set([aspect])}
+                onSelectionChange={(keys) => {
+                  const [next = "16:9"] = [...keys].map(String);
+                  setSearchParams({ aspect: next === "16:9" ? undefined : next });
+                }}
+              >
+                {ASPECTS.map((item, index) => (
+                  <ToggleButton key={item} id={item} className="tabular-nums">
+                    {index > 0 && <ToggleButtonGroup.Separator />}
+                    {item}
+                  </ToggleButton>
+                ))}
+              </ToggleButtonGroup>
+              <Button
+                variant="primary"
+                isDisabled={!CAN_EXPORT_VIDEO || videoProgress !== undefined}
+                onPress={() => {
+                  void exportVideo();
+                }}
+              >
+                <FilmStripIcon aria-hidden weight="bold" />
+                動画を書き出す
+              </Button>
+            </div>
+            {videoProgress && (
+              <ProgressBar
+                aria-label={
+                  videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"
+                }
+                value={Math.round(videoProgress.ratio * 100)}
+              >
+                <Label className="text-sm font-bold">
+                  {videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
+                </Label>
+                <ProgressBar.Output />
+                <ProgressBar.Track>
+                  <ProgressBar.Fill />
+                </ProgressBar.Track>
+              </ProgressBar>
+            )}
+            {videoError && (
+              <Alert status="danger">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title>{videoError}</Alert.Title>
+                </Alert.Content>
+              </Alert>
+            )}
+          </Card.Content>
+        </Card>
+      </div>
     </>
   );
 };
