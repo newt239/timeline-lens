@@ -160,6 +160,31 @@ test("期間の長さにかかわらず、同じ移動は同じ速さで再生�
   expect(daily(1550)).toBeCloseTo(single * 1550, 1);
 });
 
+test("区間の途中で位置の記録が長く途切れても、移動の速さを変えない", () => {
+  const HOUR = 3_600_000;
+  const MINUTE = 60_000;
+  const commute = (gap: number) => {
+    const route = buildRoute([
+      activity(0, gap + 20 * MINUTE, [139, 143], "IN_TRAIN"),
+      {
+        end: gap + 10 * MINUTE,
+        kind: "path",
+        points: [
+          { lat: 35, lng: 141 },
+          { lat: 35, lng: 141.2 },
+        ],
+        start: 10 * MINUTE,
+        times: [10 * MINUTE, gap + 10 * MINUTE],
+      },
+    ]);
+    return planPlayback(route);
+  };
+  const short = commute(10 * MINUTE);
+  const long = commute(9 * HOUR);
+  expect(long.durationMs).toBeCloseTo(short.durationMs, 3);
+  expect(long.pace(1)).toBe(9 * HOUR + 20 * MINUTE);
+});
+
 test("移動が少ない期間でも3秒はかけて再生する", () => {
   const route = buildRoute([activity(0, 60_000, [139, 139.001], "WALKING")]);
   expect(planPlayback(route).durationMs).toBeCloseTo(3000, 3);

@@ -166,6 +166,7 @@ export type Playback = { durationMs: number; pace: Pace; segmentStarts: number[]
 
 const PLAYBACK_MS_PER_METER = 11 / 1000;
 const PLAYBACK_MS_PER_CLOCK_MS = 60 / 3_600_000;
+const MAX_GAP_CLOCK_MS = 10 * 60_000;
 const MIN_PLAYBACK_MS = 3000;
 const LONG_FLIGHT_METERS = 2_000_000;
 const MAX_FLIGHT_MS = 3000;
@@ -189,6 +190,17 @@ const easeFlight = (elapsed: number, duration: number) => {
   return (traveled * duration) / (duration - ramp);
 };
 
+const elapsedTimes = ({ clocks, distances }: RouteSegment) => {
+  let elapsed = 0;
+  return clocks.map((clock, index) => {
+    const gap = Math.min(MAX_GAP_CLOCK_MS, clock - (clocks[index - 1] ?? clock));
+    const distance = distances[index] ?? 0;
+    const meters = distance - (distances[index - 1] ?? distance);
+    elapsed += gap * PLAYBACK_MS_PER_CLOCK_MS + meters * PLAYBACK_MS_PER_METER;
+    return elapsed;
+  });
+};
+
 export const planPlayback = (route: Route): Playback => {
   const clocks = route.segments.flatMap((segment) => segment.clocks);
   const times: number[] = [];
@@ -196,22 +208,18 @@ export const planPlayback = (route: Route): Playback => {
   const flights: { start: number; end: number }[] = [];
   let durationMs = 0;
   const plans = route.segments.map((segment) => {
-    const elapsed = segment.clocks.map(
-      (clock, index) =>
-        clock * PLAYBACK_MS_PER_CLOCK_MS + (segment.distances[index] ?? 0) * PLAYBACK_MS_PER_METER,
-    );
-    const first = elapsed[0] ?? 0;
-    const ms = (elapsed.at(-1) ?? first) - first;
+    const elapsed = elapsedTimes(segment);
+    const ms = elapsed.at(-1) ?? 0;
     const scale = isFlight(segment) ? Math.min(1, MAX_FLIGHT_MS / Math.max(1, ms)) : 1;
-    return { elapsed, first, ms, scale, segment };
+    return { elapsed, ms, scale, segment };
   });
   const plannedMs = plans.reduce((sum, { ms, scale }) => sum + ms * scale, 0);
   const stretch = Math.max(1, MIN_PLAYBACK_MS / Math.max(1, plannedMs));
-  for (const { elapsed, first, ms, scale: baseScale, segment } of plans) {
+  for (const { elapsed, ms, scale: baseScale, segment } of plans) {
     const scale = baseScale * stretch;
     const start = durationMs;
     for (const at of elapsed) {
-      times.push(start + (at - first) * scale);
+      times.push(start + at * scale);
     }
     starts.push(start);
     durationMs += ms * scale;
