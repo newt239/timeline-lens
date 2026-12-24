@@ -11,9 +11,7 @@ import {
   ToggleButtonGroup,
 } from "@heroui/react";
 import {
-  AnchorIcon,
   ArrowCounterClockwiseIcon,
-  CrosshairIcon,
   FilmStripIcon,
   PauseIcon,
   PlayIcon,
@@ -21,6 +19,7 @@ import {
 
 import { ActivityIcon } from "#/components/activity-icon";
 import { MapCard } from "#/components/map-card";
+import { ReplayOptions, useReplayOptions } from "#/features/replay/replay-options";
 import { CAN_EXPORT_VIDEO, recordReplayVideo, VIDEO_ASPECTS } from "#/features/replay/replay-video";
 import { RouteReplayMap } from "#/features/replay/route-replay-map";
 import { formatDate, formatTime, toDateKey } from "#/lib/date";
@@ -50,8 +49,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
   const speedParam = params.get("speed") ?? "1";
   const speedKey = SPEEDS.includes(speedParam) ? speedParam : "1";
   const speed = Number(speedKey);
-  const follow = params.get("follow") !== "off";
-  const isSteady = params.get("steady") !== "off";
+  const { follow, isSteady, zoomOffset } = useReplayOptions();
   const aspectParam = params.get("aspect");
   const aspect = isAspect(aspectParam) ? aspectParam : "16:9";
   const playbackMs = playback.durationMs / speed;
@@ -72,6 +70,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
         onProgress: setVideoProgress,
         playbackMs,
         route,
+        zoomOffset,
       });
       const start = route.segments[0]?.times[0] ?? Date.now();
       downloadBlob(blob, `timeline-replay-${toDateKey(start)}.mp4`);
@@ -138,6 +137,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
           playbackMs={playbackMs}
           follow={follow}
           isSteady={isSteady}
+          zoomOffset={zoomOffset}
           isThinned={!isDetailed}
         />
         {position && (
@@ -206,30 +206,9 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
           >
             ×{speedKey}
           </Button>
-          <ToggleButton
-            isIconOnly
-            size="sm"
-            aria-label="自動カメラ"
-            isSelected={follow}
-            onChange={(isSelected) => {
-              setSearchParams({ follow: isSelected ? undefined : "off" });
-            }}
-          >
-            <CrosshairIcon aria-hidden weight="bold" />
-          </ToggleButton>
-          <ToggleButton
-            isIconOnly
-            size="sm"
-            aria-label="地図の揺れを抑える"
-            isSelected={isSteady}
-            onChange={(isSelected) => {
-              setSearchParams({ steady: isSelected ? undefined : "off" });
-            }}
-          >
-            <AnchorIcon aria-hidden weight="bold" />
-          </ToggleButton>
         </section>
       </MapCard>
+      <ReplayOptions />
       <Card>
         <Card.Header>
           <Card.Title className="text-lg font-bold">動画の書き出し</Card.Title>
@@ -256,7 +235,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
               ))}
             </ToggleButtonGroup>
             <Button
-              variant="secondary"
+              variant="primary"
               isDisabled={!CAN_EXPORT_VIDEO || videoProgress !== undefined}
               onPress={() => {
                 void exportVideo();

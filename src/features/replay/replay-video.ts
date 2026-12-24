@@ -6,7 +6,7 @@ import { activityColor } from "#/lib/timeline/labels";
 import { planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng, WorldPoint } from "#/lib/geo";
-import type { Camera } from "#/lib/timeline/camera";
+import type { Camera, CameraOptions } from "#/lib/timeline/camera";
 import type { Route, RoutePosition } from "#/lib/timeline/route";
 
 export type VideoProgress = { phase: "tiles" | "record"; ratio: number };
@@ -25,6 +25,7 @@ type Size = { width: number; height: number };
 type VideoOptions = {
   route: Route;
   isSteady: boolean;
+  zoomOffset: number;
   isThinned: boolean;
   playbackMs: number;
   aspect: VideoAspect;
@@ -89,9 +90,9 @@ const toScreen = (size: Size, view: View, x: number, y: number) => ({
   y: size.height / 2 + (y - view.centerY) * view.scale,
 });
 
-const planFrames = (route: Route, playbackMs: number, size: Size, isSteady: boolean) => {
+const planFrames = (route: Route, playbackMs: number, options: CameraOptions) => {
   const playback = planPlayback(route);
-  const cameraPath = planCameraPath(route, playback, playbackMs, { isSteady, viewport: size });
+  const cameraPath = planCameraPath(route, playback, playbackMs, options);
   const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
   const frames: { camera: Camera; position: RoutePosition }[] = [];
   for (let index = 0; index < moving; index += 1) {
@@ -106,7 +107,7 @@ const planFrames = (route: Route, playbackMs: number, size: Size, isSteady: bool
   if (!last) {
     return frames;
   }
-  const overview = planOverview(route, last.camera, size);
+  const overview = planOverview(route, last.camera, options.viewport);
   const ending = Math.round((END_HOLD_SECONDS + OVERVIEW_SECONDS + OVERVIEW_HOLD_SECONDS) * FPS);
   for (let index = 1; index <= ending; index += 1) {
     const ratio = (index / FPS - END_HOLD_SECONDS) / OVERVIEW_SECONDS;
@@ -354,6 +355,7 @@ const yieldToBrowser = async () =>
 export const recordReplayVideo = async ({
   route,
   isSteady,
+  zoomOffset,
   isThinned,
   playbackMs,
   aspect,
@@ -377,7 +379,10 @@ export const recordReplayVideo = async ({
     throw new Error("このブラウザは動画の書き出しに対応していません。");
   }
 
-  const { frames, keys } = assignTileZooms(planFrames(route, playbackMs, size, isSteady), size);
+  const { frames, keys } = assignTileZooms(
+    planFrames(route, playbackMs, { isSteady, viewport: size, zoomOffset }),
+    size,
+  );
   const tiles = await loadTiles(keys, (ratio) => {
     onProgress({ phase: "tiles", ratio });
   });

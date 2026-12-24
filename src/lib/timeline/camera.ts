@@ -10,7 +10,7 @@ export type Camera = { center: LatLng; zoom: number };
 
 export type Viewport = { width: number; height: number };
 
-export type CameraOptions = { isSteady: boolean; viewport: Viewport };
+export type CameraOptions = { isSteady: boolean; viewport: Viewport; zoomOffset: number };
 
 export type CameraPath = (progress: number) => Camera | undefined;
 
@@ -92,7 +92,7 @@ export const planCameraPath = (
   route: Route,
   { pace, segmentStarts }: Playback,
   playbackMs: number,
-  { isSteady, viewport }: CameraOptions,
+  { isSteady, viewport, zoomOffset }: CameraOptions,
 ): CameraPath => {
   if (route.segments.length === 0) {
     return () => {};
@@ -119,7 +119,10 @@ export const planCameraPath = (
       groundZooms.push(fitZoom(route, pace, progress, windowProgress, viewportPx));
     }
   }
-  const groundZoom = Math.min(MAX_ZOOM, Math.floor(median(groundZooms)) + ZOOM_IN_LEVELS);
+  const groundZoom = Math.max(
+    MIN_ZOOM,
+    Math.min(MAX_ZOOM, Math.floor(median(groundZooms)) + ZOOM_IN_LEVELS) + zoomOffset,
+  );
   const pixels = TILE_SIZE * 2 ** groundZoom;
   const reach = {
     x: (viewport.width * AREA_REACH_RATIO) / 2 / pixels,

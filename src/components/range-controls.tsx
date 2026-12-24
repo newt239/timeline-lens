@@ -1,4 +1,4 @@
-import { Button } from "@heroui/react";
+import { Button, Spinner } from "@heroui/react";
 
 import { DateKeyPicker } from "#/components/date-key-picker";
 import { shortcutRange } from "#/lib/date";
@@ -8,10 +8,11 @@ import type { DateRange } from "#/lib/date";
 type Props = {
   range: DateRange;
   fullRange: DateRange;
+  isPending: boolean;
   onRangeChange: (range: DateRange) => void;
 };
 
-export const RangeControls = ({ range, fullRange, onRangeChange }: Props) => {
+export const RangeControls = ({ range, fullRange, isPending, onRangeChange }: Props) => {
   const options = [
     { id: "day", label: "1日", target: shortcutRange(fullRange, "day") },
     { id: "month", label: "1ヶ月", target: shortcutRange(fullRange, "month") },
@@ -52,10 +53,15 @@ export const RangeControls = ({ range, fullRange, onRangeChange }: Props) => {
             key={option.id}
             variant={option.id === activeId ? "primary" : "secondary"}
             aria-pressed={option.id === activeId}
+            isPending={isPending && option.id === activeId}
+            isDisabled={isPending && option.id !== activeId}
             onPress={() => {
               onRangeChange(option.target);
             }}
           >
+            {isPending && option.id === activeId && (
+              <Spinner size="sm" color="current" aria-label="読み込み中" />
+            )}
             {option.label}
           </Button>
         ))}
