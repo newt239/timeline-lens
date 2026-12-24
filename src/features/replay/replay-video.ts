@@ -76,6 +76,7 @@ const projectStrokes = (
   const lat = route.segments[0]?.points[0]?.lat ?? 0;
   return thinSequence(
     route.segments.map((segment) => segment.points),
+    segments.map((segment) => segment.color),
     routeCellSize(zoom, lat),
   ).map((runs, index) => runs.map((run) => project(run, segments[index]?.color ?? "")));
 };

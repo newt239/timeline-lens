@@ -30,11 +30,37 @@ export const groupRuns = (runs: LatLng[][][], colors: string[], start: number, e
   return [...groups.entries()].map(([color, positions]) => ({ color, positions }));
 };
 
+export const groupRunsInOrder = (
+  runs: LatLng[][][],
+  colors: string[],
+  start: number,
+  end: number,
+) => {
+  const groups: { color: string; positions: LatLngTuple[][] }[] = [];
+  for (let index = start; index < end; index += 1) {
+    const lines = (runs[index] ?? []).map((run) => run.map(toTuple));
+    if (lines.length === 0) {
+      continue;
+    }
+    const color = colors[index] ?? "";
+    const last = groups.at(-1);
+    if (last?.color === color) {
+      last.positions.push(...lines);
+    } else {
+      groups.push({ color, positions: lines });
+    }
+  }
+  return groups;
+};
+
 export const TraveledBlock = memo(({ runs, colors, start, end, optionsOf, renderer }: Props) => {
-  const groups = useMemo(() => groupRuns(runs, colors, start, end), [runs, colors, start, end]);
-  return groups.map(({ color, positions }) => (
+  const groups = useMemo(
+    () => groupRunsInOrder(runs, colors, start, end),
+    [runs, colors, start, end],
+  );
+  return groups.map(({ color, positions }, index) => (
     <Polyline
-      key={color}
+      key={index}
       positions={positions}
       pathOptions={optionsOf(color)}
       renderer={renderer}

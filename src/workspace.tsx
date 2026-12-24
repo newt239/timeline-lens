@@ -6,6 +6,7 @@ import { MapPinIcon, PlayCircleIcon, RobotIcon, SquaresFourIcon } from "@phospho
 
 import { ClearDataButton } from "#/components/clear-data-button";
 import { PageNav } from "#/components/page-nav";
+import { PageScrollButton } from "#/components/page-scroll-button";
 import { RangeControls } from "#/components/range-controls";
 import { SiteFooter } from "#/components/site-footer";
 import { SiteHeader } from "#/components/site-header";
@@ -121,6 +122,7 @@ export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClea
                 <ExportPage records={records ?? NO_RECORDS} range={range} />
               )}
             </div>
+            {(shownPath === "/" || shownPath === "/replay") && <PageScrollButton />}
             <PageNav items={PAGES} activePath={page.path} />
           </>
         ) : (

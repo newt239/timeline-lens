@@ -102,6 +102,7 @@ test("時刻順に、先に通った区間と重なる部分だけを省き、�
     Array.from({ length: 11 }, (_, index) => ({ lat: 35, lng: from + ((to - from) * index) / 10 }));
   const [first, repeat, extended, elsewhere] = thinSequence(
     [along(139.7, 139.71), along(139.7, 139.71), along(139.7, 139.72), along(139.8, 139.81)],
+    ["train", "train", "train", "train"],
     lineCellSize(15, 35),
   );
 
@@ -114,4 +115,14 @@ test("時刻順に、先に通った区間と重なる部分だけを省き、�
   expect(extended?.[0]?.at(-1)?.lng).toBeCloseTo(139.72, 6);
   expect(elsewhere).toHaveLength(1);
   expect(elsewhere?.[0]?.at(-1)?.lng).toBeCloseTo(139.81, 6);
+});
+
+test("同じ区間でも、直前と違う種類の線は省かずに引き直す", () => {
+  const line = [139.7, 139.71].map((lng) => ({ lat: 35, lng }));
+  const runs = thinSequence(
+    [line, line, line, line],
+    ["bus", "train", "bus", "bus"],
+    lineCellSize(15, 35),
+  );
+  expect(runs.map((item) => item.length)).toStrictEqual([1, 1, 1, 0]);
 });
