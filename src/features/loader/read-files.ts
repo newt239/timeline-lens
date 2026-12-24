@@ -1,5 +1,5 @@
 import { prepareDataset } from "#/lib/timeline/dataset";
-import { createTimelineExtractor } from "#/lib/timeline/parse";
+import { createTimelineExtractor, dedupeEntries } from "#/lib/timeline/parse";
 import { saveDataset } from "#/lib/timeline/storage";
 
 import type { ParsedDataset, PreparedDataset } from "#/lib/timeline/dataset";
@@ -53,7 +53,7 @@ export const readTimelineFiles = async (
   onProgress: (progress: LoadProgress) => void,
 ): Promise<ParsedDataset> => {
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-  const unique = new Map<string, TimelineEntry>();
+  let entries: TimelineEntry[] = [];
   let records: RawRecord[] = [];
   let doneBytes = 0;
   let lastPostedAt = 0;
@@ -89,9 +89,7 @@ export const readTimelineFiles = async (
       throw new Error(`${file.name}: ${UNSUPPORTED_FORMAT_MESSAGE}`);
     }
     doneBytes += file.size;
-    for (const entry of result.entries) {
-      unique.set(`${entry.kind}:${entry.start}:${entry.end}`, entry);
-    }
+    entries = entries.concat(result.entries);
     records = records.concat(result.records);
   }
   onProgress({
@@ -101,7 +99,7 @@ export const readTimelineFiles = async (
     ratio: 1,
   });
   return {
-    entries: [...unique.values()].toSorted((a, b) => a.start - b.start || a.end - b.end),
+    entries: dedupeEntries(entries),
     records,
   };
 };

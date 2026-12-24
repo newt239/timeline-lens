@@ -88,8 +88,7 @@ test("種類ごとに保存し、期間で絞り込んで読み出す", async ()
   expect(await loadStoredSource(noMigration)).toBeUndefined();
 });
 
-test("以前の形式で保存したデータは補正と日ごとの集計を作り直す", async () => {
-  await saveDataset(prepared);
+const downgradeStoredDataset = async () => {
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.open("timeline-lens");
     request.addEventListener("success", () => {
@@ -111,6 +110,11 @@ test("以前の形式で保存したデータは補正と日ごとの集計を�
       });
     });
   });
+};
+
+test("以前の形式で保存したデータは補正と日ごとの集計を作り直す", async () => {
+  await saveDataset(prepared);
+  await downgradeStoredDataset();
 
   let migrated = 0;
   const source = await loadStoredSource(async () => {
@@ -120,6 +124,30 @@ test("以前の形式で保存したデータは補正と日ごとの集計を�
   expect(migrated).toBe(1);
   expect((await source?.days(source.fullRange))?.length).toBe(2);
   expect(await loadStoredSource(noMigration)).toBeDefined();
+
+  await clearStoredDataset();
+});
+
+test("以前の補正で除かれた点も、元の記録から作り直す", async () => {
+  const start = day("2026-11-05", 8);
+  const data = {
+    endTime: new Date(start + 3_600_000).toISOString(),
+    startTime: new Date(start).toISOString(),
+    timelinePath: [0, 10].map((minutes) => ({
+      point: "35.7°, 139.8°",
+      time: new Date(start + minutes * 60_000).toISOString(),
+    })),
+  };
+  await saveDataset({
+    ...prepared,
+    records: [{ data, end: start + 3_600_000, group: "semanticSegments", start }],
+  });
+  await downgradeStoredDataset();
+
+  const source = await loadStoredSource(migrateStoredDataset);
+  const restored = await source?.entries(source.fullRange);
+  expect(restored).toHaveLength(1);
+  expect(restored?.[0]).toMatchObject({ kind: "path", times: [start, start + 600_000] });
 
   await clearStoredDataset();
 });
@@ -135,4 +163,42 @@ test("メモリ上のデータも同じ条件で絞り込む", async () => {
   expect(await source.records(range)).toStrictEqual([records[0]]);
   expect((await source.days(range))?.length).toBe(2);
   expect(source.entries(range)).toBe(source.entries(range));
+});
+
+test("期間の終わりをまたぐ移動には、移動が終わるまでの軌跡を含める", async () => {
+  const until = day("2026-11-04", 6);
+  const overnight: TimelineEntry[] = [
+    {
+      activityType: "IN_FERRY",
+      distanceMeters: 100_000,
+      end: until,
+      from: { lat: 35, lng: 139 },
+      kind: "activity",
+      path: [],
+      start: day("2026-11-03", 22),
+      to: { lat: 34, lng: 138 },
+    },
+    {
+      end: day("2026-11-04", 8),
+      kind: "path",
+      points: [
+        { lat: 34.5, lng: 138.5 },
+        { lat: 34, lng: 137 },
+      ],
+      start: day("2026-11-04", 4),
+      times: [day("2026-11-04", 5), day("2026-11-04", 7)],
+    },
+  ];
+  const dataset = { days: buildDays(overnight), entries: overnight, records: [] };
+  const range = { from: "2026-11-03", to: "2026-11-03" };
+  await saveDataset(dataset);
+  const stored = await loadStoredSource(noMigration);
+
+  for (const source of [memorySource(dataset), stored]) {
+    const selected = await source?.entries(range);
+    expect(selected?.map((entry) => entry.kind)).toStrictEqual(["activity", "path"]);
+    expect(selected?.[1]).toMatchObject({ end: until, times: [day("2026-11-04", 5)] });
+  }
+
+  await clearStoredDataset();
 });

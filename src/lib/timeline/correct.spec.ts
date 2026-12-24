@@ -275,3 +275,40 @@ test("間に別の移動がある滞在には、移動の始点と終点を寄�
   expect(walk?.activityType).toBe("WALKING");
   expect(walk?.to).toStrictEqual(station);
 });
+
+const YOKOSUKA = { lat: 35.2834, lng: 139.6782 };
+const OFF_SHIMA = { lat: 33.9, lng: 136.9 };
+const OFF_SHIONOMISAKI = { lat: 33.2821, lng: 135.4319 };
+const MOJI = { lat: 33.8754, lng: 130.9938 };
+const HOUR = 60 * MINUTE;
+
+const voyage = (extra: [number, LatLng][] = []) => {
+  const fixes: [number, LatLng][] = [
+    [HOUR + 5 * MINUTE, YOKOSUKA],
+    [2 * HOUR, between(YOKOSUKA, OFF_SHIMA, 0.12)],
+    [5 * HOUR, between(YOKOSUKA, OFF_SHIMA, 0.5)],
+    [9 * HOUR, OFF_SHIMA],
+    [9 * HOUR + 5 * MINUTE, between(OFF_SHIMA, OFF_SHIONOMISAKI, 0.02)],
+    [12 * HOUR, OFF_SHIONOMISAKI],
+    [22 * HOUR, MOJI],
+    ...extra,
+  ];
+  return correctEntries([
+    activity(30 * MINUTE, HOUR, YOKOSUKA, YOKOSUKA, "WALKING", 1800),
+    activity(HOUR, 22 * HOUR, OFF_SHIONOMISAKI, MOJI, "IN_FERRY", 550_000),
+    path(fixes.toSorted(([a], [b]) => a - b)),
+  ]);
+};
+
+test("船の始点が航路の途中になっていれば、直前の移動の終点から始める", () => {
+  const corrected = voyage();
+  expect(activitiesOf(corrected)[1]?.from).toStrictEqual(YOKOSUKA);
+  expect(pathsOf(corrected)[0]?.points).toHaveLength(7);
+});
+
+test("長い空白のあとに1点だけ航路から外れた点を取り除く", () => {
+  const strayAt = 9 * HOUR - MINUTE;
+  const corrected = voyage([[strayAt, { lat: 34.2, lng: 137 }]]);
+  expect(pathsOf(corrected)[0]?.points).toHaveLength(7);
+  expect(pathsOf(corrected)[0]?.times).not.toContain(strayAt);
+});
