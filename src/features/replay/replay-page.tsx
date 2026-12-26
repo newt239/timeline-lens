@@ -25,10 +25,12 @@ import { RouteReplayMap } from "#/features/replay/route-replay-map";
 import { formatDate, formatTime, toDateKey } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
+import { hideHomeZones } from "#/lib/timeline/home-zone";
 import { activityLabel } from "#/lib/timeline/labels";
 import { buildRoute, planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { VideoAspect, VideoProgress } from "#/features/replay/replay-video";
+import type { HomeZone } from "#/lib/timeline/home-zone";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
 const SLIDER_STEPS = 10_000;
@@ -40,10 +42,13 @@ const ASPECTS = Object.keys(VIDEO_ASPECTS) as VideoAspect[];
 const isAspect = (value: string | null): value is VideoAspect =>
   ASPECTS.some((aspect) => aspect === value);
 
-type Props = { entries: TimelineEntry[]; isDetailed: boolean };
+type Props = { entries: TimelineEntry[]; hiddenZones: HomeZone[]; isDetailed: boolean };
 
-export const ReplayPage = ({ entries, isDetailed }: Props) => {
-  const route = useMemo(() => buildRoute(entries), [entries]);
+export const ReplayPage = ({ entries, hiddenZones, isDetailed }: Props) => {
+  const route = useMemo(
+    () => buildRoute(hideHomeZones(entries, hiddenZones)),
+    [entries, hiddenZones],
+  );
   const playback = useMemo(() => planPlayback(route), [route]);
   const params = useSearchParams();
   const speedParam = params.get("speed") ?? "1";

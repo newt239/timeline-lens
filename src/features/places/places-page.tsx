@@ -8,6 +8,7 @@ import { PeriodTable } from "#/features/places/period-table";
 import { TopPlaces } from "#/features/places/top-places";
 import { isWithinMonth, isWithinYear, periodRange } from "#/lib/date";
 import { setSearchParams, useSearchParams } from "#/lib/router";
+import { isInHomeZones } from "#/lib/timeline/home-zone";
 import {
   aggregateByPeriod,
   aggregateDays,
@@ -18,6 +19,7 @@ import {
 } from "#/lib/timeline/stats";
 
 import type { DateRange, Granularity } from "#/lib/date";
+import type { HomeZone } from "#/lib/timeline/home-zone";
 import type { DayStats } from "#/lib/timeline/stats";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
@@ -27,14 +29,19 @@ const GRANULARITIES: { id: Granularity; label: string }[] = [
   { id: "month", label: "月" },
 ];
 
-type Props = { entries?: TimelineEntry[]; days?: DayStats[]; range: DateRange };
+type Props = {
+  entries?: TimelineEntry[];
+  days?: DayStats[];
+  hiddenZones: HomeZone[];
+  range: DateRange;
+};
 
 const NO_DAYS: DayStats[] = [];
 
 const defaultGranularity = (range: DateRange): Granularity =>
   isWithinMonth(range) ? "day" : isWithinYear(range) ? "week" : "month";
 
-export const PlacesPage = ({ entries, days = NO_DAYS, range }: Props) => {
+export const PlacesPage = ({ entries, days = NO_DAYS, hiddenZones, range }: Props) => {
   const params = useSearchParams();
   const unit = params.get("unit") ?? defaultGranularity(range);
   const granularity = GRANULARITIES.find((item) => item.id === unit) ?? GRANULARITIES[0]!;
@@ -49,8 +56,11 @@ export const PlacesPage = ({ entries, days = NO_DAYS, range }: Props) => {
     [entries, days],
   );
   const topPlaces = useMemo(
-    () => (entries ? rankPlaces(entries) : rankDayPlaces(days)).slice(0, 5),
-    [entries, days],
+    () =>
+      (entries ? rankPlaces(entries) : rankDayPlaces(days))
+        .filter((place) => !isInHomeZones(place.location, hiddenZones))
+        .slice(0, 5),
+    [entries, days, hiddenZones],
   );
 
   return (
