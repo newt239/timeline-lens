@@ -73,6 +73,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
     try {
       const blob = await recordReplayVideo({
         aspect,
+        hiddenZones,
         isSteady,
         isThinned: !isDetailed,
         onProgress: setVideoProgress,
@@ -147,6 +148,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
           isSteady={isSteady}
           zoomOffset={zoomOffset}
           isThinned={!isDetailed}
+          hiddenZones={hiddenZones}
         />
         {position && (
           <div className="pointer-events-none absolute top-3 left-3 z-[1000] flex flex-col gap-0.5 rounded-2xl bg-background/60 px-3 py-2 backdrop-blur-sm">

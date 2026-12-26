@@ -7,7 +7,7 @@ import type { Activity, TimelineEntry, TrackPath } from "#/lib/timeline/types";
 
 export type HomeZone = { center: LatLng; radiusMeters: number };
 
-const ZONE_RADIUS_METERS = 30_000;
+const ZONE_RADIUS_METERS = 5000;
 const MAX_CENTER_OFFSET_RATIO = 0.5;
 const METERS_PER_DEGREE = 111_320;
 

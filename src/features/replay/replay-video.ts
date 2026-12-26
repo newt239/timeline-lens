@@ -7,6 +7,7 @@ import { planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng, WorldPoint } from "#/lib/geo";
 import type { Camera, CameraOptions } from "#/lib/timeline/camera";
+import type { HomeZone } from "#/lib/timeline/home-zone";
 import type { Route, RoutePosition } from "#/lib/timeline/route";
 
 export type VideoProgress = { phase: "tiles" | "record"; ratio: number };
@@ -29,6 +30,7 @@ type VideoOptions = {
   isThinned: boolean;
   playbackMs: number;
   aspect: VideoAspect;
+  hiddenZones: HomeZone[];
   onProgress: (progress: VideoProgress) => void;
 };
 
@@ -42,10 +44,19 @@ const BACKDROP_LEVELS = 3;
 const MIN_TRANSITION_BIAS = 1;
 const MAX_TILE_BIAS = 3;
 const MIN_POINT_GAP_PX = 1.5;
+const EQUATOR_METERS = 40_075_016.686;
 
 export const CAN_EXPORT_VIDEO = typeof VideoEncoder !== "undefined";
 
 type ProjectedSegment = { color: string; xs: Float64Array; ys: Float64Array };
+
+type ProjectedZone = WorldPoint & { radius: number };
+
+const projectZones = (zones: HomeZone[]): ProjectedZone[] =>
+  zones.map(({ center, radiusMeters }) => ({
+    ...toWorld(center),
+    radius: radiusMeters / (EQUATOR_METERS * Math.cos((center.lat * Math.PI) / 180)),
+  }));
 
 type View = { centerX: number; centerY: number; scale: number };
 
@@ -272,6 +283,7 @@ const drawFrame = (
   size: Size,
   segments: ProjectedSegment[],
   strokes: ProjectedSegment[][],
+  zones: ProjectedZone[],
   frame: Frame,
   tiles: Map<string, HTMLImageElement>,
   drawCard: ReturnType<typeof createReplayCard>,
@@ -321,6 +333,17 @@ const drawFrame = (
     context.stroke();
   }
 
+  for (const zone of zones) {
+    const { x, y } = toScreen(size, view, zone.x, zone.y);
+    context.beginPath();
+    context.arc(x, y, zone.radius * view.scale, 0, Math.PI * 2);
+    context.fillStyle = "rgba(134, 142, 150, 0.45)";
+    context.fill();
+    context.lineWidth = 3;
+    context.strokeStyle = "rgba(73, 80, 87, 0.7)";
+    context.stroke();
+  }
+
   const marker = toScreen(size, view, tip.x, tip.y);
   context.beginPath();
   context.arc(marker.x, marker.y, 11, 0, Math.PI * 2);
@@ -360,6 +383,7 @@ export const recordReplayVideo = async ({
   isThinned,
   playbackMs,
   aspect,
+  hiddenZones,
   onProgress,
 }: VideoOptions) => {
   const size = VIDEO_ASPECTS[aspect];
@@ -408,12 +432,13 @@ export const recordReplayVideo = async ({
   const drawCard = createReplayCard(route.segments.map(({ activityType }) => activityType));
   const closestZoom = frames.reduce((zoom, { camera }) => Math.max(zoom, camera.zoom), 0);
   const strokes = projectStrokes(route, segments, isThinned ? closestZoom : undefined);
+  const zones = projectZones(hiddenZones);
   document.body.append(canvas);
   try {
     await output.start();
     let yieldedAt = performance.now();
     for (const [index, frame] of frames.entries()) {
-      drawFrame(context, size, segments, strokes, frame, tiles, drawCard);
+      drawFrame(context, size, segments, strokes, zones, frame, tiles, drawCard);
       await source.add(index / FPS, 1 / FPS);
       if (performance.now() - yieldedAt > 50) {
         onProgress({ phase: "record", ratio: (index + 1) / frames.length });
