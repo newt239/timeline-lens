@@ -157,6 +157,57 @@ const joinActivities = (activities: Activity[], track: Track) =>
     return from === activity.from && to === activity.to ? activity : { ...activity, from, to };
   });
 
+const witnessBeside = (track: Track, junction: Fix, fallback: Fix, step: -1 | 1) => {
+  const first = firstIndexAtOrAbove(track.times, junction.time);
+  for (let index = step === 1 ? first : first - 1; ; index += step) {
+    const point = track.points[index];
+    const time = track.times[index];
+    if (!point || time === undefined || (time - fallback.time) * step > 0) {
+      return fallback;
+    }
+    if (haversineMeters(point, junction.point) > RUN_METERS) {
+      return { point, time };
+    }
+  }
+};
+
+const junctionReplacement = (before: Activity, after: Activity, track: Track) => {
+  if (
+    after.start - before.end > ADJACENT_GAP_MS ||
+    haversineMeters(before.to, after.from) > RUN_METERS
+  ) {
+    return;
+  }
+  const junction = { point: before.to, time: before.end };
+  const previous = witnessBeside(track, junction, { point: before.from, time: before.start }, -1);
+  const following = witnessBeside(track, junction, { point: after.to, time: after.end }, 1);
+  const limit = Math.max(speedLimit(before), speedLimit(after));
+  if (
+    reachable(previous, junction, limit) ||
+    reachable(junction, following, limit) ||
+    !reachable(previous, following, limit)
+  ) {
+    return;
+  }
+  return junction.time - previous.time < following.time - junction.time
+    ? previous.point
+    : following.point;
+};
+
+const correctJunctions = (activities: Activity[], track: Track) => {
+  const corrected = [...activities];
+  for (let index = 1; index < corrected.length; index += 1) {
+    const before = corrected[index - 1]!;
+    const after = corrected[index]!;
+    const point = junctionReplacement(before, after, track);
+    if (point) {
+      corrected[index - 1] = { ...before, to: point };
+      corrected[index] = { ...after, from: point };
+    }
+  }
+  return corrected;
+};
+
 const relabelImpossibleWalk = (activity: Activity): Activity => {
   const rule = ruleOf(activity.activityType);
   if (rule.sustained === undefined) {
@@ -406,8 +457,8 @@ export const correctEntries = (entries: TimelineEntry[]): TimelineEntry[] => {
   const anchored = originals.map((activity) =>
     correctEndpoints(activity, neighbors.get(activity) ?? { after: undefined, before: undefined }),
   );
-  const activities = joinActivities(anchored, rawTrack).map((activity) =>
-    correctActivityPath(relabelImpossibleWalk(activity)),
+  const activities = joinActivities(correctJunctions(anchored, rawTrack), rawTrack).map(
+    (activity) => correctActivityPath(relabelImpossibleWalk(activity)),
   );
   const contextAt = createContextLookup(activities, visits);
 

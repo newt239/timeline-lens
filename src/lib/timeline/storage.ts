@@ -17,7 +17,7 @@ const ENTRY_STORES = {
 const RANGED_STORES = [...Object.values(ENTRY_STORES), "records"];
 const ALL_STORES = [...RANGED_STORES, "days", "meta"];
 
-const DATASET_VERSION = 6;
+const DATASET_VERSION = 7;
 
 const SAVE_BATCH_SIZE = 5000;
 

@@ -115,6 +115,27 @@ export const { format: formatTime } = new Intl.DateTimeFormat("ja-JP", {
   minute: "2-digit",
 });
 
+export type ClockPart = string | { digits: string };
+
+const digitsOf = (value: number, length: number) => ({
+  digits: String(value).padStart(length, " "),
+});
+
+export const clockParts = (time: number, showsTime: boolean): ClockPart[] => {
+  const date = new Date(time);
+  return [
+    digitsOf(date.getFullYear(), 4),
+    "年",
+    digitsOf(date.getMonth() + 1, 2),
+    "月",
+    digitsOf(date.getDate(), 2),
+    "日",
+    ...(showsTime
+      ? [" ", { digits: pad(date.getHours()) }, ":", { digits: pad(date.getMinutes()) }]
+      : []),
+  ];
+};
+
 export const distanceParts = (meters: number): ValueUnit[] =>
   meters >= 1000
     ? [{ unit: "km", value: (meters / 1000).toLocaleString("ja-JP", { maximumFractionDigits: 1 }) }]

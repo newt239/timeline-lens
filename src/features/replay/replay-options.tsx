@@ -17,6 +17,7 @@ export const useReplayOptions = () => {
     follow: params.get("follow") !== "off",
     isHomeBlurred: params.get("blur") === "on",
     isSteady: params.get("steady") !== "off",
+    showsTime: params.get("time") !== "off",
     zoomId: zoom.id,
     zoomOffset: zoom.offset,
   };
@@ -55,13 +56,13 @@ const OptionSwitch = ({
 );
 
 export const ReplayOptions = ({ canBlurHome }: { canBlurHome: boolean }) => {
-  const { follow, isHomeBlurred, isSteady, zoomId } = useReplayOptions();
+  const { follow, isHomeBlurred, isSteady, showsTime, zoomId } = useReplayOptions();
   return (
     <Card>
       <Card.Header>
         <Card.Title className="text-lg font-bold">再生オプション</Card.Title>
       </Card.Header>
-      <Card.Content className="flex flex-row flex-wrap items-center gap-x-6 gap-y-4">
+      <Card.Content className="flex flex-col items-start gap-4">
         <OptionSwitch param="follow" isSelected={follow}>
           自動カメラ
         </OptionSwitch>
@@ -75,6 +76,9 @@ export const ReplayOptions = ({ canBlurHome }: { canBlurHome: boolean }) => {
           isSelected={isHomeBlurred && canBlurHome}
         >
           自宅付近をぼかす
+        </OptionSwitch>
+        <OptionSwitch param="time" isSelected={showsTime}>
+          時刻を表示
         </OptionSwitch>
         <div className="flex items-center gap-3">
           <span aria-hidden className="font-medium">
