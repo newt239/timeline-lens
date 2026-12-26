@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
 import { ActivityIcon } from "#/components/activity-icon";
-import { formatDate, formatTime } from "#/lib/date";
+import { clockParts } from "#/lib/date";
 import { activityLabel } from "#/lib/timeline/labels";
 
 import type { RoutePosition } from "#/lib/timeline/route";
@@ -74,11 +74,18 @@ const baselineOf = (context: CanvasRenderingContext2D, top: number, lineHeight: 
   return top + (lineHeight + ascent - descent) / 2;
 };
 
-export const createReplayCard = (activityTypes: string[]) => {
+const DIGITS = [..."0123456789"];
+
+const widest = (context: CanvasRenderingContext2D, texts: string[]) =>
+  Math.max(...texts.map((text) => context.measureText(text).width));
+
+export const createReplayCard = (activityTypes: string[], showsTime: boolean) => {
   const { background, fontFamily, foreground, muted, radius } = readTheme();
   const icons = new Map([...new Set(activityTypes)].map((type) => [type, readIcon(type)]));
   const titleFont = `bold ${TITLE.size}px ${fontFamily}`;
   const detailFont = `bold ${DETAIL.size}px ${fontFamily}`;
+  const labels = [...icons.keys()].map(activityLabel);
+  let metrics: { detailWidth: number; digitWidth: number } | undefined;
 
   return (context: CanvasRenderingContext2D, { activityType, time }: RoutePosition) => {
     const label = activityLabel(activityType);
@@ -87,11 +94,21 @@ export const createReplayCard = (activityTypes: string[]) => {
     context.translate(OFFSET, OFFSET);
     context.textBaseline = "alphabetic";
 
-    context.font = detailFont;
-    const detailWidth = ICON_SIZE + ICON_GAP + context.measureText(label).width;
+    if (!metrics) {
+      context.font = detailFont;
+      const detailWidth = ICON_SIZE + ICON_GAP + widest(context, labels);
+      context.font = titleFont;
+      metrics = { detailWidth, digitWidth: widest(context, DIGITS) };
+    }
+    const { detailWidth, digitWidth } = metrics;
     context.font = titleFont;
-    const title = `${formatDate(time)} ${formatTime(time)}`;
-    const width = Math.max(context.measureText(title).width, detailWidth) + PADDING_X * 2;
+    const title = clockParts(time, showsTime).map((part) =>
+      typeof part === "string"
+        ? { text: part, width: context.measureText(part).width }
+        : { digits: [...part.digits], width: part.digits.length * digitWidth },
+    );
+    const titleWidth = title.reduce((sum, part) => sum + part.width, 0);
+    const width = Math.max(titleWidth, detailWidth) + PADDING_X * 2;
     const height = PADDING_Y * 2 + TITLE.lineHeight + LINE_GAP + DETAIL.lineHeight;
 
     context.save();
@@ -116,7 +133,20 @@ export const createReplayCard = (activityTypes: string[]) => {
     context.restore();
 
     context.fillStyle = foreground;
-    context.fillText(title, PADDING_X, baselineOf(context, PADDING_Y, TITLE.lineHeight));
+    const titleBaseline = baselineOf(context, PADDING_Y, TITLE.lineHeight);
+    let titleX = PADDING_X;
+    for (const part of title) {
+      if (part.digits) {
+        context.textAlign = "center";
+        for (const [index, digit] of part.digits.entries()) {
+          context.fillText(digit, titleX + (index + 0.5) * digitWidth, titleBaseline);
+        }
+        context.textAlign = "start";
+      } else {
+        context.fillText(part.text, titleX, titleBaseline);
+      }
+      titleX += part.width;
+    }
 
     const detailTop = PADDING_Y + TITLE.lineHeight + LINE_GAP;
     context.font = detailFont;

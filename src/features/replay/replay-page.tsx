@@ -22,7 +22,7 @@ import { MapCard } from "#/components/map-card";
 import { ReplayOptions, useReplayOptions } from "#/features/replay/replay-options";
 import { CAN_EXPORT_VIDEO, recordReplayVideo, VIDEO_ASPECTS } from "#/features/replay/replay-video";
 import { RouteReplayMap } from "#/features/replay/route-replay-map";
-import { formatDate, formatTime, toDateKey } from "#/lib/date";
+import { clockParts, formatDate, formatTime, toDateKey } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
 import { hideRouteZones } from "#/lib/timeline/home-zone";
@@ -42,12 +42,20 @@ const ASPECTS = Object.keys(VIDEO_ASPECTS) as VideoAspect[];
 const isAspect = (value: string | null): value is VideoAspect =>
   ASPECTS.some((aspect) => aspect === value);
 
+const FixedDigits = ({ digits }: { digits: string }) =>
+  [...digits].map((digit, index) => (
+    <span key={index} className="inline-grid justify-items-center">
+      <span className="invisible col-start-1 row-start-1">0</span>
+      <span className="col-start-1 row-start-1">{digit}</span>
+    </span>
+  ));
+
 type Props = { entries: TimelineEntry[]; homeZones: HomeZone[]; isDetailed: boolean };
 
 const NO_ZONES: HomeZone[] = [];
 
 export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
-  const { follow, isHomeBlurred, isSteady, zoomOffset } = useReplayOptions();
+  const { follow, isHomeBlurred, isSteady, showsTime, zoomOffset } = useReplayOptions();
   const hiddenZones = isHomeBlurred ? homeZones : NO_ZONES;
   const route = useMemo(
     () => hideRouteZones(buildRoute(entries), hiddenZones),
@@ -79,6 +87,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
         onProgress: setVideoProgress,
         playbackMs,
         route,
+        showsTime,
         zoomOffset,
       });
       const start = route.segments[0]?.times[0] ?? Date.now();
@@ -152,8 +161,20 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
         />
         {position && (
           <div className="pointer-events-none absolute top-3 left-3 z-[1000] flex flex-col gap-0.5 rounded-2xl bg-background/60 px-3 py-2 backdrop-blur-sm">
-            <p className="text-lg leading-tight font-bold tabular-nums">
-              {formatDate(position.time)} {formatTime(position.time)}
+            <p className="text-lg leading-tight font-bold">
+              <span className="sr-only">
+                {formatDate(position.time)}
+                {showsTime && ` ${formatTime(position.time)}`}
+              </span>
+              <span aria-hidden className="whitespace-pre tabular-nums">
+                {clockParts(position.time, showsTime).map((part, index) =>
+                  typeof part === "string" ? (
+                    part
+                  ) : (
+                    <FixedDigits key={index} digits={part.digits} />
+                  ),
+                )}
+              </span>
             </p>
             <p className="flex items-center gap-1.5 text-sm font-bold text-muted">
               <ActivityIcon type={position.activityType} className="size-4" />

@@ -31,6 +31,7 @@ type VideoOptions = {
   playbackMs: number;
   aspect: VideoAspect;
   hiddenZones: HomeZone[];
+  showsTime: boolean;
   onProgress: (progress: VideoProgress) => void;
 };
 
@@ -411,6 +412,7 @@ export const recordReplayVideo = async ({
   playbackMs,
   aspect,
   hiddenZones,
+  showsTime,
   onProgress,
 }: VideoOptions) => {
   const size = VIDEO_ASPECTS[aspect];
@@ -456,7 +458,10 @@ export const recordReplayVideo = async ({
   const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: FPS });
   const segments = projectSegments(route);
-  const drawCard = createReplayCard(route.segments.map(({ activityType }) => activityType));
+  const drawCard = createReplayCard(
+    route.segments.map(({ activityType }) => activityType),
+    showsTime,
+  );
   const closestZoom = frames.reduce((zoom, { camera }) => Math.max(zoom, camera.zoom), 0);
   const strokes = projectStrokes(route, segments, isThinned ? closestZoom : undefined);
   const zones = projectZones(hiddenZones);
