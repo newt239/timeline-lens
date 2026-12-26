@@ -184,7 +184,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
         )}
         <section
           aria-label="再生"
-          className="absolute right-3 bottom-8 left-3 z-[1000] flex items-center gap-1 rounded-full border border-default bg-overlay/90 p-1 text-overlay-foreground shadow-overlay backdrop-blur-md sm:right-auto sm:bottom-3 sm:w-[32rem]"
+          className="absolute right-3 bottom-8 left-3 z-[1000] flex items-center gap-1.5 rounded-full border border-default bg-overlay/90 p-1.5 text-overlay-foreground shadow-overlay backdrop-blur-md sm:right-auto sm:bottom-3 sm:w-[32rem]"
         >
           <Button
             isIconOnly
@@ -213,7 +213,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
           </Button>
           <Slider
             aria-label="再生位置"
-            className="min-w-0 flex-1 px-2"
+            className="min-w-0 flex-1 gap-0 px-1.5"
             minValue={0}
             maxValue={SLIDER_STEPS}
             value={Math.round(progress * SLIDER_STEPS)}
@@ -221,9 +221,9 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
               setProgress((Array.isArray(value) ? (value[0] ?? 0) : value) / SLIDER_STEPS);
             }}
           >
-            <Slider.Track>
-              <Slider.Fill />
-              <Slider.Thumb />
+            <Slider.Track className="rounded-full border-x-[0.625rem] bg-overlay-foreground/50 dark:bg-overlay-foreground/40">
+              <Slider.Fill className="shadow-[-1px_0_0_var(--accent)]" />
+              <Slider.Thumb className="w-5 rounded-full after:size-4 after:rounded-full" />
             </Slider.Track>
           </Slider>
           <Button
