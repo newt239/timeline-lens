@@ -246,7 +246,10 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
             <Card.Title className="text-lg font-bold">動画の書き出し</Card.Title>
           </Card.Header>
           <Card.Content className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-3">
+              <span aria-hidden className="font-medium">
+                縦横比
+              </span>
               <ToggleButtonGroup
                 aria-label="縦横比"
                 size="sm"
@@ -266,6 +269,25 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
                   </ToggleButton>
                 ))}
               </ToggleButtonGroup>
+            </div>
+            <div className="flex items-end justify-end gap-4">
+              {videoProgress && (
+                <ProgressBar
+                  className="min-w-0 flex-1"
+                  aria-label={
+                    videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"
+                  }
+                  value={Math.round(videoProgress.ratio * 100)}
+                >
+                  <Label className="text-sm font-bold">
+                    {videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
+                  </Label>
+                  <ProgressBar.Output />
+                  <ProgressBar.Track>
+                    <ProgressBar.Fill />
+                  </ProgressBar.Track>
+                </ProgressBar>
+              )}
               <Button
                 variant="primary"
                 isDisabled={!CAN_EXPORT_VIDEO || videoProgress !== undefined}
@@ -277,22 +299,6 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
                 動画を書き出す
               </Button>
             </div>
-            {videoProgress && (
-              <ProgressBar
-                aria-label={
-                  videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"
-                }
-                value={Math.round(videoProgress.ratio * 100)}
-              >
-                <Label className="text-sm font-bold">
-                  {videoProgress.phase === "tiles" ? "地図を読み込み中" : "動画を書き出し中"}
-                </Label>
-                <ProgressBar.Output />
-                <ProgressBar.Track>
-                  <ProgressBar.Fill />
-                </ProgressBar.Track>
-              </ProgressBar>
-            )}
             {videoError && (
               <Alert status="danger">
                 <Alert.Indicator />

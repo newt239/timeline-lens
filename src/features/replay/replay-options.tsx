@@ -62,7 +62,7 @@ export const ReplayOptions = ({ canBlurHome }: { canBlurHome: boolean }) => {
       <Card.Header>
         <Card.Title className="text-lg font-bold">再生オプション</Card.Title>
       </Card.Header>
-      <Card.Content className="flex flex-row flex-wrap items-center gap-x-6 gap-y-4">
+      <Card.Content className="flex flex-col items-start gap-4">
         <OptionSwitch param="follow" isSelected={follow}>
           自動カメラ
         </OptionSwitch>
