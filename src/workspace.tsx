@@ -1,7 +1,7 @@
 import { use, useDeferredValue } from "react";
 import type { ComponentProps } from "react";
 
-import { Alert, Spinner, Switch } from "@heroui/react";
+import { Alert, Spinner } from "@heroui/react";
 import { MapPinIcon, PlayCircleIcon, RobotIcon, SquaresFourIcon } from "@phosphor-icons/react";
 
 import { ClearDataButton } from "#/components/clear-data-button";
@@ -19,7 +19,6 @@ import { isWithinMonth, parseRange } from "#/lib/date";
 import { setSearchParams, usePathname, useSearchParams } from "#/lib/router";
 
 import type { RestoredDataset } from "#/app";
-import type { HomeZone } from "#/lib/timeline/home-zone";
 import type { RawRecord, TimelineEntry } from "#/lib/timeline/types";
 
 type Props = {
@@ -40,8 +39,6 @@ const PAGES = [
 const NO_ENTRIES: TimelineEntry[] = [];
 
 const NO_RECORDS: RawRecord[] = [];
-
-const NO_ZONES: HomeZone[] = [];
 
 export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClear }: Props) => {
   const { source, isSample = false, error } = use(dataset);
@@ -66,8 +63,6 @@ export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClea
   const records = isQueried && needs === "records" ? use(source.records(range)) : undefined;
   const days = isQueried && needs === "days" ? use(source.days(range)) : undefined;
   const entries = isQueried && needs === "entries" ? use(source.entries(range)) : undefined;
-  const homeZones = source?.homeZones ?? NO_ZONES;
-  const hiddenZones = params.get("blur") === "on" ? homeZones : NO_ZONES;
   const isFailed = isQueried && (records ?? days ?? entries) === null;
   const message = error ?? (isFailed ? "保存したデータを読み出せませんでした。" : storageError);
 
@@ -93,51 +88,27 @@ export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClea
         {source && requested ? (
           <>
             <h1 className="sr-only">{page.label}</h1>
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-              <RangeControls
-                range={requested}
-                fullRange={source.fullRange}
-                isPending={isRangePending}
-                onRangeChange={(next) => {
-                  setSearchParams({ from: next.from, to: next.to });
-                }}
-              />
-              {shownPath !== "/export" && (
-                <Switch
-                  className="min-h-10"
-                  isDisabled={homeZones.length === 0}
-                  isSelected={hiddenZones.length > 0}
-                  onChange={(next) => {
-                    setSearchParams({ blur: next ? "on" : undefined });
-                  }}
-                >
-                  <Switch.Content>
-                    <Switch.Control>
-                      <Switch.Thumb />
-                    </Switch.Control>
-                    <span className="font-medium">自宅付近をぼかす</span>
-                  </Switch.Content>
-                </Switch>
-              )}
-            </div>
+            <RangeControls
+              range={requested}
+              fullRange={source.fullRange}
+              isPending={isRangePending}
+              onRangeChange={(next) => {
+                setSearchParams({ from: next.from, to: next.to });
+              }}
+            />
             <div className="relative">
               <div
                 aria-busy={isRangePending}
                 className="flex flex-col gap-4 transition-opacity aria-busy:opacity-50 aria-busy:delay-150"
               >
                 {shownPath === "/" && (
-                  <OverviewPage
-                    entries={entries ?? NO_ENTRIES}
-                    hiddenZones={hiddenZones}
-                    isDetailed={isDetailed}
-                  />
+                  <OverviewPage entries={entries ?? NO_ENTRIES} isDetailed={isDetailed} />
                 )}
                 {shownPath === "/places" && (
                   <PlacesPage
                     key={rangeKey}
                     entries={entries ?? undefined}
                     days={days ?? undefined}
-                    hiddenZones={hiddenZones}
                     range={range}
                   />
                 )}
@@ -145,7 +116,7 @@ export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClea
                   <ReplayPage
                     key={rangeKey}
                     entries={entries ?? NO_ENTRIES}
-                    hiddenZones={hiddenZones}
+                    homeZones={source.homeZones}
                     isDetailed={isDetailed}
                   />
                 )}

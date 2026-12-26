@@ -7,17 +7,14 @@ import { MapCard } from "#/components/map-card";
 import { StatTiles } from "#/features/overview/stat-tiles";
 import { TimelineMap } from "#/features/overview/timeline-map";
 import { setSearchParams, useSearchParams } from "#/lib/router";
-import { hideHomeZones } from "#/lib/timeline/home-zone";
 import { summarize } from "#/lib/timeline/stats";
 
-import type { HomeZone } from "#/lib/timeline/home-zone";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
-type Props = { entries: TimelineEntry[]; hiddenZones: HomeZone[]; isDetailed: boolean };
+type Props = { entries: TimelineEntry[]; isDetailed: boolean };
 
-export const OverviewPage = ({ entries, hiddenZones, isDetailed }: Props) => {
+export const OverviewPage = ({ entries, isDetailed }: Props) => {
   const total = useMemo(() => summarize(entries), [entries]);
-  const mapEntries = useMemo(() => hideHomeZones(entries, hiddenZones), [entries, hiddenZones]);
   const layersParam = useSearchParams().get("layers");
   const layers = new Set(layersParam === null ? ["visits", "activities"] : layersParam.split(","));
 
@@ -25,7 +22,7 @@ export const OverviewPage = ({ entries, hiddenZones, isDetailed }: Props) => {
     <>
       <MapCard label="地図">
         <TimelineMap
-          entries={mapEntries}
+          entries={entries}
           isDetailed={isDetailed}
           showActivities={layers.has("activities")}
           showPaths={layers.has("paths")}

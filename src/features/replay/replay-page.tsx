@@ -42,9 +42,13 @@ const ASPECTS = Object.keys(VIDEO_ASPECTS) as VideoAspect[];
 const isAspect = (value: string | null): value is VideoAspect =>
   ASPECTS.some((aspect) => aspect === value);
 
-type Props = { entries: TimelineEntry[]; hiddenZones: HomeZone[]; isDetailed: boolean };
+type Props = { entries: TimelineEntry[]; homeZones: HomeZone[]; isDetailed: boolean };
 
-export const ReplayPage = ({ entries, hiddenZones, isDetailed }: Props) => {
+const NO_ZONES: HomeZone[] = [];
+
+export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
+  const { follow, isHomeBlurred, isSteady, zoomOffset } = useReplayOptions();
+  const hiddenZones = isHomeBlurred ? homeZones : NO_ZONES;
   const route = useMemo(
     () => buildRoute(hideHomeZones(entries, hiddenZones)),
     [entries, hiddenZones],
@@ -54,7 +58,6 @@ export const ReplayPage = ({ entries, hiddenZones, isDetailed }: Props) => {
   const speedParam = params.get("speed") ?? "1";
   const speedKey = SPEEDS.includes(speedParam) ? speedParam : "1";
   const speed = Number(speedKey);
-  const { follow, isSteady, zoomOffset } = useReplayOptions();
   const aspectParam = params.get("aspect");
   const aspect = isAspect(aspectParam) ? aspectParam : "16:9";
   const playbackMs = playback.durationMs / speed;
@@ -214,7 +217,7 @@ export const ReplayPage = ({ entries, hiddenZones, isDetailed }: Props) => {
         </section>
       </MapCard>
       <div className="grid gap-4 lg:grid-cols-2">
-        <ReplayOptions />
+        <ReplayOptions canBlurHome={homeZones.length > 0} />
         <Card>
           <Card.Header>
             <Card.Title className="text-lg font-bold">動画の書き出し</Card.Title>
