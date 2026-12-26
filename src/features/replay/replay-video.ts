@@ -3,7 +3,7 @@ import { toWorld } from "#/lib/geo";
 import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath, planOverview } from "#/lib/timeline/camera";
 import { activityColor } from "#/lib/timeline/labels";
-import { planPlayback, positionAt } from "#/lib/timeline/route";
+import { drawnPoints, planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng, WorldPoint } from "#/lib/geo";
 import type { Camera, CameraOptions } from "#/lib/timeline/camera";
@@ -45,6 +45,8 @@ const MIN_TRANSITION_BIAS = 1;
 const MAX_TILE_BIAS = 3;
 const MIN_POINT_GAP_PX = 1.5;
 const EQUATOR_METERS = 40_075_016.686;
+const ACTIVE_ZONE_DASH = 20;
+const ACTIVE_ZONE_DASH_MS = 120;
 
 export const CAN_EXPORT_VIDEO = typeof VideoEncoder !== "undefined";
 
@@ -60,7 +62,13 @@ const projectZones = (zones: HomeZone[]): ProjectedZone[] =>
 
 type View = { centerX: number; centerY: number; scale: number };
 
-type Frame = { camera: Camera; position: RoutePosition; tileZoom: number };
+type Frame = {
+  camera: Camera;
+  position: RoutePosition;
+  tileZoom: number;
+  elapsedMs: number;
+  activeZone: number | undefined;
+};
 
 const project = (points: LatLng[], color: string): ProjectedSegment => {
   const xs = new Float64Array(points.length);
@@ -74,7 +82,9 @@ const project = (points: LatLng[], color: string): ProjectedSegment => {
 };
 
 const projectSegments = (route: Route): ProjectedSegment[] =>
-  route.segments.map((segment) => project(segment.points, activityColor(segment.activityType)));
+  route.segments.map((segment) =>
+    project(drawnPoints(segment), activityColor(segment.activityType)),
+  );
 
 const projectStrokes = (
   route: Route,
@@ -86,7 +96,7 @@ const projectStrokes = (
   }
   const lat = route.segments[0]?.points[0]?.lat ?? 0;
   return thinSequence(
-    route.segments.map((segment) => segment.points),
+    route.segments.map(drawnPoints),
     segments.map((segment) => segment.color),
     routeCellSize(zoom, lat),
   ).map((runs, index) => runs.map((run) => project(run, segments[index]?.color ?? "")));
@@ -106,13 +116,18 @@ const planFrames = (route: Route, playbackMs: number, options: CameraOptions) =>
   const playback = planPlayback(route);
   const cameraPath = planCameraPath(route, playback, playbackMs, options);
   const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
-  const frames: { camera: Camera; position: RoutePosition }[] = [];
+  const frames: Omit<Frame, "tileZoom">[] = [];
   for (let index = 0; index < moving; index += 1) {
     const progress = index / (moving - 1);
     const position = positionAt(route, playback.pace(progress));
     const camera = cameraPath(progress);
     if (position && camera) {
-      frames.push({ camera, position });
+      frames.push({
+        activeZone: route.segments[position.segmentIndex]?.hiddenZone,
+        camera,
+        elapsedMs: progress * playbackMs,
+        position,
+      });
     }
   }
   const last = frames.at(-1);
@@ -124,7 +139,9 @@ const planFrames = (route: Route, playbackMs: number, options: CameraOptions) =>
   for (let index = 1; index <= ending; index += 1) {
     const ratio = (index / FPS - END_HOLD_SECONDS) / OVERVIEW_SECONDS;
     frames.push({
+      activeZone: undefined,
       camera: overview(Math.min(1, Math.max(0, ratio))),
+      elapsedMs: last.elapsedMs,
       position: last.position,
     });
   }
@@ -158,7 +175,7 @@ const frameTileKeys = (size: Size, { camera, tileZoom }: Pick<Frame, "camera" | 
   ...tileKeysAt(size, camera, tileZoom),
 ];
 
-const assignTileZooms = (frames: { camera: Camera; position: RoutePosition }[], size: Size) => {
+const assignTileZooms = (frames: Omit<Frame, "tileZoom">[], size: Size) => {
   for (let bias = MIN_TRANSITION_BIAS; ; bias += 1) {
     const settledBias = Math.max(0, bias - MAX_TILE_BIAS);
     const transitionBias = Math.min(MAX_TILE_BIAS, bias);
@@ -288,7 +305,7 @@ const drawFrame = (
   tiles: Map<string, HTMLImageElement>,
   drawCard: ReturnType<typeof createReplayCard>,
 ) => {
-  const { camera, position, tileZoom } = frame;
+  const { activeZone, camera, elapsedMs, position, tileZoom } = frame;
   const view = viewOf(camera);
 
   context.fillStyle = "#e9ecef";
@@ -308,7 +325,7 @@ const drawFrame = (
   context.globalAlpha = 1;
 
   const tip = toWorld(position.point);
-  const current = segments[position.segmentIndex];
+  const current = activeZone === undefined ? segments[position.segmentIndex] : undefined;
   const traveled = [
     ...strokes.slice(0, position.segmentIndex).flat(),
     ...(current ? [current] : []),
@@ -333,25 +350,35 @@ const drawFrame = (
     context.stroke();
   }
 
-  for (const zone of zones) {
+  for (const [index, zone] of zones.entries()) {
+    const isActive = index === activeZone;
     const { x, y } = toScreen(size, view, zone.x, zone.y);
     context.beginPath();
     context.arc(x, y, zone.radius * view.scale, 0, Math.PI * 2);
-    context.fillStyle = "rgba(134, 142, 150, 0.45)";
+    context.fillStyle = isActive ? "rgba(25, 113, 194, 0.3)" : "rgba(134, 142, 150, 0.45)";
     context.fill();
-    context.lineWidth = 3;
-    context.strokeStyle = "rgba(73, 80, 87, 0.7)";
+    context.lineCap = "butt";
+    context.lineWidth = isActive ? 7 : 3;
+    context.strokeStyle = isActive ? "#1971c2" : "rgba(73, 80, 87, 0.7)";
+    if (isActive) {
+      context.setLineDash([ACTIVE_ZONE_DASH, ACTIVE_ZONE_DASH]);
+      context.lineDashOffset = -((elapsedMs / ACTIVE_ZONE_DASH_MS) % 2) * ACTIVE_ZONE_DASH;
+    }
     context.stroke();
+    context.setLineDash([]);
+    context.lineCap = "round";
   }
 
-  const marker = toScreen(size, view, tip.x, tip.y);
-  context.beginPath();
-  context.arc(marker.x, marker.y, 11, 0, Math.PI * 2);
-  context.fillStyle = "#1971c2";
-  context.fill();
-  context.lineWidth = 4;
-  context.strokeStyle = "#ffffff";
-  context.stroke();
+  if (activeZone === undefined) {
+    const marker = toScreen(size, view, tip.x, tip.y);
+    context.beginPath();
+    context.arc(marker.x, marker.y, 11, 0, Math.PI * 2);
+    context.fillStyle = "#1971c2";
+    context.fill();
+    context.lineWidth = 4;
+    context.strokeStyle = "#ffffff";
+    context.stroke();
+  }
 
   drawCard(context, position);
 

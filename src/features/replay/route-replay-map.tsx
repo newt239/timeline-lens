@@ -10,6 +10,7 @@ import { groupRuns, TraveledBlock } from "#/features/replay/traveled-block";
 import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor } from "#/lib/timeline/labels";
+import { drawnPoints } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
@@ -75,6 +76,20 @@ const HIDDEN_ZONE_OPTIONS = {
   opacity: 0.7,
   weight: 2,
 };
+
+const ACTIVE_ZONE_DASH = 14;
+const ACTIVE_ZONE_DASH_MS = 120;
+
+const activeZoneOptions = (elapsedMs: number) => ({
+  ...HIDDEN_ZONE_OPTIONS,
+  color: "#1971c2",
+  dashArray: `${ACTIVE_ZONE_DASH} ${ACTIVE_ZONE_DASH}`,
+  dashOffset: String(-((elapsedMs / ACTIVE_ZONE_DASH_MS) % 2) * ACTIVE_ZONE_DASH),
+  fillColor: "#1971c2",
+  fillOpacity: 0.3,
+  opacity: 1,
+  weight: 5,
+});
 
 const CASING_OPTIONS = { color: "#ffffff", interactive: false, opacity: 0.9, weight: 9 };
 
@@ -165,11 +180,7 @@ export const RouteReplayMap = ({
   const runs = useMemo(() => {
     const lat = route.segments[0]?.points[0]?.lat ?? 0;
     return isThinned && zoom !== undefined
-      ? thinSequence(
-          route.segments.map((segment) => segment.points),
-          colors,
-          routeCellSize(zoom, lat),
-        )
+      ? thinSequence(route.segments.map(drawnPoints), colors, routeCellSize(zoom, lat))
       : undefined;
   }, [route, colors, isThinned, zoom]);
 
@@ -194,7 +205,7 @@ export const RouteReplayMap = ({
         : route.segments.map((segment, index) => ({
             color: colors[index] ?? "",
             key: String(index),
-            positions: [segment.points.map(toTuple)],
+            positions: [drawnPoints(segment).map(toTuple)],
           })),
     [route, isThinned, runs, colors],
   );
@@ -209,8 +220,9 @@ export const RouteReplayMap = ({
     [background, isThinned, completedEnd],
   );
   const current = route.segments[segmentIndex];
+  const activeZone = position ? current?.hiddenZone : undefined;
   const currentPositions =
-    position && current
+    position && current && activeZone === undefined
       ? [...current.points.slice(0, position.pointIndex + 1).map(toTuple), toTuple(position.point)]
       : NOT_TRAVELED;
   const currentColor = activityColor(current?.activityType ?? "UNKNOWN");
@@ -294,19 +306,21 @@ export const RouteReplayMap = ({
         )}
       </Pane>
       <Pane name="replay-hidden-zones" style={HIDDEN_ZONE_PANE}>
-        {hiddenZones.map(({ center, radiusMeters }) => (
+        {hiddenZones.map(({ center, radiusMeters }, index) => (
           <Circle
             key={`${center.lat},${center.lng}`}
             center={toTuple(center)}
             radius={radiusMeters}
-            pathOptions={HIDDEN_ZONE_OPTIONS}
+            pathOptions={
+              index === activeZone ? activeZoneOptions(progress * playbackMs) : HIDDEN_ZONE_OPTIONS
+            }
           />
         ))}
       </Pane>
       <Pane name="replay-current" style={CURRENT_PANE}>
         <Polyline positions={currentPositions} pathOptions={CASING_OPTIONS} />
         <Polyline positions={currentPositions} pathOptions={traveledOptions(currentColor)} />
-        {position && (
+        {position && activeZone === undefined && (
           <CircleMarker center={toTuple(position.point)} radius={8} pathOptions={MARKER_OPTIONS} />
         )}
       </Pane>

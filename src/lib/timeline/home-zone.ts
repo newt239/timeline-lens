@@ -1,9 +1,6 @@
-import { haversineMeters } from "#/lib/geo";
-import { activityTrack, buildTrack } from "#/lib/timeline/route";
-
 import type { LatLng } from "#/lib/geo";
-import type { Track } from "#/lib/timeline/route";
-import type { Activity, TimelineEntry, TrackPath } from "#/lib/timeline/types";
+import type { Route, RouteSegment } from "#/lib/timeline/route";
+import type { TimelineEntry } from "#/lib/timeline/types";
 
 export type HomeZone = { center: LatLng; radiusMeters: number };
 
@@ -25,9 +22,6 @@ const isInZone = (point: LatLng, zone: HomeZone) => {
   const { x, y } = projector(zone)(point);
   return Math.hypot(x, y) <= zone.radiusMeters;
 };
-
-export const isInHomeZones = (point: LatLng, zones: HomeZone[]) =>
-  zones.some((zone) => isInZone(point, zone));
 
 const secureRandom = () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32;
 
@@ -77,130 +71,103 @@ const hiddenSpan = (from: PlanePoint, to: PlanePoint, radius: number) => {
 
 const lerp = (from: number, to: number, ratio: number) => from + (to - from) * ratio;
 
-const clipOutside = (track: Track, zone: HomeZone): Track[] => {
+type Sample = { point: LatLng; time: number; clock: number; distance: number };
+
+type Piece = { isInside: boolean; hasEntry: boolean; hasExit: boolean; samples: Sample[] };
+
+const samplesOf = ({ points, times, clocks, distances }: RouteSegment): Sample[] =>
+  points.map((point, index) => ({
+    clock: clocks[index] ?? 0,
+    distance: distances[index] ?? 0,
+    point,
+    time: times[index] ?? 0,
+  }));
+
+const between = (from: Sample, to: Sample, ratio: number): Sample => ({
+  clock: lerp(from.clock, to.clock, ratio),
+  distance: lerp(from.distance, to.distance, ratio),
+  point: {
+    lat: lerp(from.point.lat, to.point.lat, ratio),
+    lng: lerp(from.point.lng, to.point.lng, ratio),
+  },
+  time: lerp(from.time, to.time, ratio),
+});
+
+const splitByZone = (samples: Sample[], zone: HomeZone): Piece[] => {
   const project = projector(zone);
-  const runs: Track[] = [];
-  let run: Track = { points: [], times: [] };
-  let cutCount = 0;
-  const add = (point: LatLng, time: number) => {
-    run.points.push(point);
-    run.times.push(time);
+  const [first, ...rest] = samples;
+  if (!first) {
+    return [];
+  }
+  const pieces: Piece[] = [];
+  let piece: Piece = {
+    hasEntry: false,
+    hasExit: false,
+    isInside: isInZone(first.point, zone),
+    samples: [first],
   };
-  const cut = () => {
-    cutCount += 1;
-    if (run.points.length > 0) {
-      runs.push(run);
-    }
-    run = { points: [], times: [] };
+  const turn = (at: Sample) => {
+    piece.samples.push(at);
+    piece.hasExit = piece.isInside;
+    pieces.push(piece);
+    piece = { hasEntry: !piece.isInside, hasExit: false, isInside: !piece.isInside, samples: [at] };
   };
-  let previous: { point: LatLng; time: number; plane: PlanePoint } | undefined;
-  for (const [index, point] of track.points.entries()) {
-    const time = track.times[index] ?? 0;
-    const plane = project(point);
-    const isOutside = Math.hypot(plane.x, plane.y) > zone.radiusMeters;
-    const span = previous && hiddenSpan(previous.plane, plane, zone.radiusMeters);
-    if (previous && span) {
-      const from = previous;
-      const at = (ratio: number) => {
-        add(
-          {
-            lat: lerp(from.point.lat, point.lat, ratio),
-            lng: lerp(from.point.lng, point.lng, ratio),
-          },
-          lerp(from.time, time, ratio),
-        );
-      };
-      if (span.start > 0) {
-        at(span.start);
+  let previous = first;
+  for (const sample of rest) {
+    const span = hiddenSpan(project(previous.point), project(sample.point), zone.radiusMeters);
+    if (span) {
+      if (!piece.isInside) {
+        turn(between(previous, sample, span.start));
       }
-      cut();
       if (span.end < 1) {
-        at(span.end);
-        add(point, time);
+        turn(between(previous, sample, span.end));
       }
-    } else if (isOutside) {
-      add(point, time);
-    } else {
-      cut();
     }
-    previous = { plane, point, time };
+    piece.samples.push(sample);
+    previous = sample;
   }
-  if (cutCount === 0) {
-    return [track];
-  }
-  if (run.points.length > 0) {
-    runs.push(run);
-  }
-  return runs;
+  pieces.push(piece);
+  return pieces.filter((item) => item.samples.length >= 2);
 };
 
-const visibleRuns = (track: Track, zones: HomeZone[]) =>
-  zones.reduce((runs, zone) => runs.flatMap((run) => clipOutside(run, zone)), [track]);
+const toSegment = (activityType: string, samples: Sample[], hiddenZone?: number): RouteSegment => ({
+  activityType,
+  clocks: samples.map(({ clock }) => clock),
+  distances: samples.map(({ distance }) => distance),
+  ...(hiddenZone === undefined ? {} : { hiddenZone }),
+  points: samples.map(({ point }) => point),
+  times: samples.map(({ time }) => time),
+});
 
-const lengthOf = (points: LatLng[]) => {
-  let length = 0;
-  for (let index = 1; index < points.length; index += 1) {
-    length += haversineMeters(points[index - 1]!, points[index]!);
-  }
-  return length;
+const maskPiece = ({ hasEntry, hasExit, samples }: Piece, zone: HomeZone): Sample[] => {
+  const first = samples[0]!;
+  const last = samples.at(-1)!;
+  const edge = hasEntry ? first.point : hasExit ? last.point : zone.center;
+  return [
+    { ...first, point: edge },
+    { ...last, point: hasExit ? last.point : edge },
+  ];
 };
 
-const clipActivity = (activity: Activity, track: Track, zones: HomeZone[]): Activity[] => {
-  const full = activityTrack(activity, track);
-  const runs = visibleRuns(full, zones);
-  if (runs.length === 1 && runs[0] === full) {
-    return [activity];
-  }
-  const fullLength = lengthOf(full.points);
-  return runs.flatMap((run): Activity[] => {
-    const from = run.points[0];
-    const to = run.points.at(-1);
-    if (!from || !to || run.points.length < 2) {
-      return [];
-    }
-    return [
-      {
-        ...activity,
-        distanceMeters:
-          fullLength > 0 ? (activity.distanceMeters * lengthOf(run.points)) / fullLength : 0,
-        end: run.times.at(-1) ?? activity.end,
-        from,
-        path: activity.path.length > 0 ? run.points.slice(1, -1) : [],
-        start: run.times[0] ?? activity.start,
-        to,
-      },
-    ];
-  });
-};
-
-const clipPath = (path: TrackPath, zones: HomeZone[]): TrackPath[] => {
-  const runs = visibleRuns(path, zones);
-  if (runs.length === 1 && runs[0] === path) {
-    return [path];
-  }
-  return runs.flatMap((run): TrackPath[] =>
-    run.points.length < 2
-      ? []
-      : [
-          {
-            ...run,
-            end: run.times.at(-1) ?? path.end,
-            kind: "path",
-            start: run.times[0] ?? path.start,
-          },
-        ],
-  );
-};
-
-export const hideHomeZones = (entries: TimelineEntry[], zones: HomeZone[]): TimelineEntry[] => {
+export const hideRouteZones = (route: Route, zones: HomeZone[]): Route => {
   if (zones.length === 0) {
-    return entries;
+    return route;
   }
-  const track = buildTrack(entries);
-  return entries.flatMap((entry): TimelineEntry[] => {
-    if (entry.kind === "visit") {
-      return isInHomeZones(entry.location, zones) ? [] : [entry];
-    }
-    return entry.kind === "activity" ? clipActivity(entry, track, zones) : clipPath(entry, zones);
-  });
+  let { segments } = route;
+  for (const [zoneIndex, zone] of zones.entries()) {
+    segments = segments.flatMap((segment) =>
+      segment.hiddenZone === undefined
+        ? splitByZone(samplesOf(segment), zone).map((piece) =>
+            piece.isInside
+              ? toSegment(segment.activityType, maskPiece(piece, zone), zoneIndex)
+              : toSegment(segment.activityType, piece.samples),
+          )
+        : [segment],
+    );
+  }
+  return {
+    ...route,
+    segmentEnds: segments.map((segment) => segment.clocks.at(-1) ?? 0),
+    segments,
+  };
 };

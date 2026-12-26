@@ -25,7 +25,7 @@ import { RouteReplayMap } from "#/features/replay/route-replay-map";
 import { formatDate, formatTime, toDateKey } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
-import { hideHomeZones } from "#/lib/timeline/home-zone";
+import { hideRouteZones } from "#/lib/timeline/home-zone";
 import { activityLabel } from "#/lib/timeline/labels";
 import { buildRoute, planPlayback, positionAt } from "#/lib/timeline/route";
 
@@ -50,7 +50,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
   const { follow, isHomeBlurred, isSteady, zoomOffset } = useReplayOptions();
   const hiddenZones = isHomeBlurred ? homeZones : NO_ZONES;
   const route = useMemo(
-    () => buildRoute(hideHomeZones(entries, hiddenZones)),
+    () => hideRouteZones(buildRoute(entries), hiddenZones),
     [entries, hiddenZones],
   );
   const playback = useMemo(() => planPlayback(route), [route]);
