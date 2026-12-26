@@ -312,3 +312,41 @@ test("長い空白のあとに1点だけ航路から外れた点を取り除く"
   expect(pathsOf(corrected)[0]?.points).toHaveLength(7);
   expect(pathsOf(corrected)[0]?.times).not.toContain(strayAt);
 });
+
+test("地下鉄の終点と続く徒歩の始点が同じ遠くの点に飛んでいたら、前後の位置につなぎ直す", () => {
+  const station = between(SHINJUKU, TOKYO, 0.95);
+  const corrected = correctEntries([
+    visit(0, 10 * MINUTE, SHINJUKU),
+    activity(10 * MINUTE, 24 * MINUTE, SHINJUKU, OMIYA, "IN_SUBWAY", 25_000),
+    activity(24 * MINUTE, 25 * MINUTE, OMIYA, TOKYO, "WALKING", 20_000),
+    path([
+      [10 * MINUTE, SHINJUKU],
+      [20 * MINUTE, between(SHINJUKU, TOKYO, 0.7)],
+      [23.5 * MINUTE, station],
+      [25 * MINUTE, OMIYA],
+      [26 * MINUTE, TOKYO],
+    ]),
+    visit(25 * MINUTE, 60 * MINUTE, TOKYO),
+  ]);
+
+  const [subway, walk] = activitiesOf(corrected);
+  expect(subway?.to).toStrictEqual(station);
+  expect(subway?.activityType).toBe("IN_SUBWAY");
+  expect(subway?.distanceMeters).toBeLessThan(8000);
+  expect(walk?.from).toStrictEqual(station);
+  expect(walk?.activityType).toBe("WALKING");
+  expect(walk?.distanceMeters).toBeLessThan(1000);
+  expect(pathsOf(corrected)[0]?.points).not.toContainEqual(OMIYA);
+  expect(pathsOf(corrected)[0]?.times).toContain(20 * MINUTE);
+});
+
+test("乗り継ぎの駅が前後の位置から届く範囲にあれば動かさない", () => {
+  const entries = [
+    visit(0, 10 * MINUTE, SHINJUKU),
+    activity(10 * MINUTE, 40 * MINUTE, SHINJUKU, OMIYA, "IN_TRAIN"),
+    activity(40 * MINUTE, 70 * MINUTE, OMIYA, TOKYO, "IN_TRAIN"),
+    visit(70 * MINUTE, 90 * MINUTE, TOKYO),
+  ];
+
+  expect(activitiesOf(correctEntries(entries))).toStrictEqual(activitiesOf(entries));
+});
