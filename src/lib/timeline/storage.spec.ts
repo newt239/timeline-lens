@@ -56,7 +56,7 @@ const records = [
   record(day("2026-11-04", 9), day("2026-11-04", 10)),
 ];
 
-const prepared = { days: buildDays(entries), entries, records };
+const prepared = { days: buildDays(entries), entries, homeZones: [], records };
 
 const noMigration = async () => {
   throw new Error("移行は不要のはず");
@@ -189,7 +189,7 @@ test("期間の終わりをまたぐ移動には、移動が終わるまでの�
       times: [day("2026-11-04", 5), day("2026-11-04", 7)],
     },
   ];
-  const dataset = { days: buildDays(overnight), entries: overnight, records: [] };
+  const dataset = { days: buildDays(overnight), entries: overnight, homeZones: [], records: [] };
   const range = { from: "2026-11-03", to: "2026-11-03" };
   await saveDataset(dataset);
   const stored = await loadStoredSource(noMigration);

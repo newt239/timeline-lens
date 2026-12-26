@@ -15,19 +15,34 @@ export const useReplayOptions = () => {
   const zoom = ZOOMS.find(({ id }) => id === params.get("zoom")) ?? ZOOMS[1]!;
   return {
     follow: params.get("follow") !== "off",
+    isHomeBlurred: params.get("blur") === "on",
     isSteady: params.get("steady") !== "off",
     zoomId: zoom.id,
     zoomOffset: zoom.offset,
   };
 };
 
-type OptionSwitchProps = { children: ReactNode; isSelected: boolean; param: string };
+type OptionSwitchProps = {
+  children: ReactNode;
+  isDisabled?: boolean;
+  isSelected: boolean;
+  param: string;
+  defaultsTo?: "on" | "off";
+};
 
-const OptionSwitch = ({ children, isSelected, param }: OptionSwitchProps) => (
+const OptionSwitch = ({
+  children,
+  isDisabled,
+  isSelected,
+  param,
+  defaultsTo = "on",
+}: OptionSwitchProps) => (
   <Switch
+    isDisabled={isDisabled}
     isSelected={isSelected}
     onChange={(next) => {
-      setSearchParams({ [param]: next ? undefined : "off" });
+      const value = next ? "on" : "off";
+      setSearchParams({ [param]: value === defaultsTo ? undefined : value });
     }}
   >
     <Switch.Content>
@@ -39,8 +54,8 @@ const OptionSwitch = ({ children, isSelected, param }: OptionSwitchProps) => (
   </Switch>
 );
 
-export const ReplayOptions = () => {
-  const { follow, isSteady, zoomId } = useReplayOptions();
+export const ReplayOptions = ({ canBlurHome }: { canBlurHome: boolean }) => {
+  const { follow, isHomeBlurred, isSteady, zoomId } = useReplayOptions();
   return (
     <Card>
       <Card.Header>
@@ -52,6 +67,14 @@ export const ReplayOptions = () => {
         </OptionSwitch>
         <OptionSwitch param="steady" isSelected={isSteady}>
           地図の揺れを抑える
+        </OptionSwitch>
+        <OptionSwitch
+          param="blur"
+          defaultsTo="off"
+          isDisabled={!canBlurHome}
+          isSelected={isHomeBlurred && canBlurHome}
+        >
+          自宅付近をぼかす
         </OptionSwitch>
         <div className="flex items-center gap-3">
           <span aria-hidden className="font-medium">

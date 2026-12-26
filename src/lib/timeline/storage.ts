@@ -4,6 +4,7 @@ import { parseRecords } from "#/lib/timeline/parse";
 
 import type { DateRange } from "#/lib/date";
 import type { ParsedDataset, PreparedDataset } from "#/lib/timeline/dataset";
+import type { HomeZone } from "#/lib/timeline/home-zone";
 import type { DayStats } from "#/lib/timeline/stats";
 import type { RawRecord, TimelineEntry, TrackPath } from "#/lib/timeline/types";
 
@@ -16,16 +17,22 @@ const ENTRY_STORES = {
 const RANGED_STORES = [...Object.values(ENTRY_STORES), "records"];
 const ALL_STORES = [...RANGED_STORES, "days", "meta"];
 
-const DATASET_VERSION = 4;
+const DATASET_VERSION = 6;
 
 const SAVE_BATCH_SIZE = 5000;
 
-type DatasetMeta = { fullRange: DateRange; maxRecordSpanMs: number; version?: number };
+type DatasetMeta = {
+  fullRange: DateRange;
+  homeZones?: HomeZone[];
+  maxRecordSpanMs: number;
+  version?: number;
+};
 
 type Query<T> = (range: DateRange) => PromiseLike<T | null>;
 
 export type DatasetSource = {
   fullRange: DateRange;
+  homeZones: HomeZone[];
   entries: Query<TimelineEntry[]>;
   records: Query<RawRecord[]>;
   days: Query<DayStats[]>;
@@ -107,11 +114,12 @@ const datasetRange = (entries: TimelineEntry[]): DateRange => {
 };
 
 export const saveDataset = async (
-  { entries, records, days }: PreparedDataset,
+  { entries, records, days, homeZones }: PreparedDataset,
   onProgress: (ratio: number) => void = () => {},
 ) => {
   const meta: DatasetMeta = {
     fullRange: datasetRange(entries),
+    homeZones,
     maxRecordSpanMs: records.reduce((max, record) => Math.max(max, record.end - record.start), 0),
     version: DATASET_VERSION,
   };
@@ -195,7 +203,12 @@ const trimPaths = (entries: TimelineEntry[], until: number) =>
       : [];
   });
 
-export const memorySource = ({ entries, records, days }: PreparedDataset): DatasetSource => ({
+export const memorySource = ({
+  entries,
+  records,
+  days,
+  homeZones,
+}: PreparedDataset): DatasetSource => ({
   days: cachedQuery(async ({ from, to }) => days.filter((day) => day.key >= from && day.key <= to)),
   entries: cachedQuery(async (range) => {
     const { end } = rangeBounds(range);
@@ -205,6 +218,7 @@ export const memorySource = ({ entries, records, days }: PreparedDataset): Datas
     return [...selected, ...trimPaths(following, until)];
   }),
   fullRange: datasetRange(entries),
+  homeZones,
   records: cachedQuery(async (range) => {
     const { start, end } = rangeBounds(range);
     return records.filter((record) => record.start < end && record.end >= start);
@@ -285,6 +299,7 @@ export const loadStoredSource = async (migrate: () => Promise<void>) => {
       return [...entries, ...trimPaths(following, until)].toSorted(byStart);
     }),
     fullRange: meta.fullRange,
+    homeZones: meta.homeZones ?? [],
     records: cachedQuery(async (range) => {
       const { start, end } = rangeBounds(range);
       const records = await readRanged<RawRecord>(["records"], start - maxRecordSpanMs, end);

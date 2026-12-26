@@ -116,6 +116,7 @@ export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClea
                   <ReplayPage
                     key={rangeKey}
                     entries={entries ?? NO_ENTRIES}
+                    homeZones={source.homeZones}
                     isDetailed={isDetailed}
                   />
                 )}

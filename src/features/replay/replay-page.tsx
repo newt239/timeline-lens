@@ -25,10 +25,12 @@ import { RouteReplayMap } from "#/features/replay/route-replay-map";
 import { formatDate, formatTime, toDateKey } from "#/lib/date";
 import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
+import { hideRouteZones } from "#/lib/timeline/home-zone";
 import { activityLabel } from "#/lib/timeline/labels";
 import { buildRoute, planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { VideoAspect, VideoProgress } from "#/features/replay/replay-video";
+import type { HomeZone } from "#/lib/timeline/home-zone";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
 const SLIDER_STEPS = 10_000;
@@ -40,16 +42,22 @@ const ASPECTS = Object.keys(VIDEO_ASPECTS) as VideoAspect[];
 const isAspect = (value: string | null): value is VideoAspect =>
   ASPECTS.some((aspect) => aspect === value);
 
-type Props = { entries: TimelineEntry[]; isDetailed: boolean };
+type Props = { entries: TimelineEntry[]; homeZones: HomeZone[]; isDetailed: boolean };
 
-export const ReplayPage = ({ entries, isDetailed }: Props) => {
-  const route = useMemo(() => buildRoute(entries), [entries]);
+const NO_ZONES: HomeZone[] = [];
+
+export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
+  const { follow, isHomeBlurred, isSteady, zoomOffset } = useReplayOptions();
+  const hiddenZones = isHomeBlurred ? homeZones : NO_ZONES;
+  const route = useMemo(
+    () => hideRouteZones(buildRoute(entries), hiddenZones),
+    [entries, hiddenZones],
+  );
   const playback = useMemo(() => planPlayback(route), [route]);
   const params = useSearchParams();
   const speedParam = params.get("speed") ?? "1";
   const speedKey = SPEEDS.includes(speedParam) ? speedParam : "1";
   const speed = Number(speedKey);
-  const { follow, isSteady, zoomOffset } = useReplayOptions();
   const aspectParam = params.get("aspect");
   const aspect = isAspect(aspectParam) ? aspectParam : "16:9";
   const playbackMs = playback.durationMs / speed;
@@ -65,6 +73,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
     try {
       const blob = await recordReplayVideo({
         aspect,
+        hiddenZones,
         isSteady,
         isThinned: !isDetailed,
         onProgress: setVideoProgress,
@@ -139,6 +148,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
           isSteady={isSteady}
           zoomOffset={zoomOffset}
           isThinned={!isDetailed}
+          hiddenZones={hiddenZones}
         />
         {position && (
           <div className="pointer-events-none absolute top-3 left-3 z-[1000] flex flex-col gap-0.5 rounded-2xl bg-background/60 px-3 py-2 backdrop-blur-sm">
@@ -209,7 +219,7 @@ export const ReplayPage = ({ entries, isDetailed }: Props) => {
         </section>
       </MapCard>
       <div className="grid gap-4 lg:grid-cols-2">
-        <ReplayOptions />
+        <ReplayOptions canBlurHome={homeZones.length > 0} />
         <Card>
           <Card.Header>
             <Card.Title className="text-lg font-bold">動画の書き出し</Card.Title>

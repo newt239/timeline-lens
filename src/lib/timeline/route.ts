@@ -9,7 +9,13 @@ export type RouteSegment = Track & {
   activityType: string;
   distances: number[];
   clocks: number[];
+  hiddenZone?: number;
 };
+
+const NO_POINTS: LatLng[] = [];
+
+export const drawnPoints = (segment: RouteSegment) =>
+  segment.hiddenZone === undefined ? segment.points : NO_POINTS;
 
 export type Route = {
   segments: RouteSegment[];
