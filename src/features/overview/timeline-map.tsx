@@ -15,6 +15,7 @@ import { BaseTileLayer } from "#/components/base-tile-layer";
 import { FitMapSize } from "#/components/fit-map-size";
 import { MapZoomButtons } from "#/components/map-zoom-buttons";
 import { DetailedLayers } from "#/features/overview/detailed-layers";
+import { GapLines } from "#/features/overview/gap-lines";
 import { ActivityDetail, VisitDetail } from "#/features/overview/map-details";
 import { toWorld } from "#/lib/geo";
 import {
@@ -28,7 +29,7 @@ import {
   worldBoundsOf,
 } from "#/lib/thin";
 import { activityColor } from "#/lib/timeline/labels";
-import { activityTrack, buildTrack } from "#/lib/timeline/route";
+import { activityTrack, alongGreatCircles, buildTrack } from "#/lib/timeline/route";
 
 import type { ActivityLine } from "#/features/overview/map-details";
 import type { LatLng } from "#/lib/geo";
@@ -141,13 +142,21 @@ const ThinnedLayers = ({ entries, showVisits, showActivities, showPaths }: Props
   const activityLines = useMemo(
     () =>
       prepareLines(
-        entries.flatMap((entry): ActivityLine[] =>
-          entry.kind === "activity"
-            ? [{ activity: entry, points: activityTrack(entry, track).points }]
-            : [],
-        ),
+        entries.flatMap((entry): ActivityLine[] => {
+          if (entry.kind !== "activity") {
+            return [];
+          }
+          const recorded = activityTrack(entry, track);
+          return [
+            {
+              activity: entry,
+              isStraight: recorded.points.length <= 2,
+              points: alongGreatCircles(recorded).points,
+            },
+          ];
+        }),
         ({ points }) => points,
-        ({ activity, points }) => activityGroup(activity.activityType, points.length <= 2),
+        ({ activity, isStraight }) => activityGroup(activity.activityType, isStraight),
       ),
     [entries, track],
   );
@@ -266,7 +275,7 @@ const ThinnedLayers = ({ entries, showVisits, showActivities, showPaths }: Props
 };
 
 export const TimelineMap = (props: Props) => {
-  const { entries, isDetailed } = props;
+  const { entries, isDetailed, showActivities } = props;
   const renderer = useMemo(() => canvas({ tolerance: 8 }), []);
 
   const bounds = useMemo(() => {
@@ -314,6 +323,7 @@ export const TimelineMap = (props: Props) => {
       <BaseTileLayer />
       <FitMapSize />
       <MapZoomButtons />
+      {showActivities && <GapLines entries={entries} />}
       {isDetailed ? (
         <DetailedLayers {...props} visitColors={VISIT_COLORS} />
       ) : (

@@ -3,6 +3,7 @@ import type { SemanticType } from "#/lib/timeline/types";
 const ACTIVITY_LABELS: Record<string, string> = {
   CYCLING: "自転車",
   FLYING: "飛行機",
+  GAP: "記録なし",
   IN_BUS: "バス",
   IN_FERRY: "フェリー",
   IN_PASSENGER_VEHICLE: "車",
