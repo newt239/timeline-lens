@@ -28,6 +28,7 @@ type Props = {
   progress: number;
   playbackMs: number;
   follow: boolean;
+  isPlaying: boolean;
   isSteady: boolean;
   zoomOffset: number;
   isThinned: boolean;
@@ -143,6 +144,7 @@ export const RouteReplayMap = ({
   progress,
   playbackMs,
   follow,
+  isPlaying,
   isSteady,
   zoomOffset,
   isThinned,
@@ -260,7 +262,7 @@ export const RouteReplayMap = ({
       <BaseTileLayer />
       <FitMapSize />
       <TwoFingerPan />
-      <MapPanButtons placement="top-right" />
+      {!isPlaying && <MapPanButtons placement="top-right" />}
       <Pane name="replay-background" style={BACKGROUND_PANE}>
         {background.map(({ color, key, positions }) => (
           <Polyline

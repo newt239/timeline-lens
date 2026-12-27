@@ -154,6 +154,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
           progress={progress}
           playbackMs={playbackMs}
           follow={follow}
+          isPlaying={isPlaying}
           isSteady={isSteady}
           zoomOffset={zoomOffset}
           isThinned={!isDetailed}
