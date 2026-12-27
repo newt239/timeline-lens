@@ -13,6 +13,7 @@ import {
 
 import { BaseTileLayer } from "#/components/base-tile-layer";
 import { FitMapSize } from "#/components/fit-map-size";
+import { MapPanButtons } from "#/components/map-pan-buttons";
 import { MapZoomButtons } from "#/components/map-zoom-buttons";
 import { TwoFingerPan } from "#/components/two-finger-pan";
 import { DetailedLayers } from "#/features/overview/detailed-layers";
@@ -324,6 +325,7 @@ export const TimelineMap = (props: Props) => {
       <BaseTileLayer />
       <FitMapSize />
       <TwoFingerPan />
+      <MapPanButtons placement="bottom-left" />
       <MapZoomButtons />
       {showActivities && <GapLines entries={entries} />}
       {isDetailed ? (

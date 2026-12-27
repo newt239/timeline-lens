@@ -5,6 +5,7 @@ import { Circle, CircleMarker, MapContainer, Pane, Polyline } from "react-leafle
 
 import { BaseTileLayer } from "#/components/base-tile-layer";
 import { FitMapSize } from "#/components/fit-map-size";
+import { MapPanButtons } from "#/components/map-pan-buttons";
 import { TwoFingerPan } from "#/components/two-finger-pan";
 import { lazyCanvas } from "#/features/replay/lazy-canvas";
 import { groupRuns, TraveledBlock } from "#/features/replay/traveled-block";
@@ -259,6 +260,7 @@ export const RouteReplayMap = ({
       <BaseTileLayer />
       <FitMapSize />
       <TwoFingerPan />
+      <MapPanButtons placement="top-right" />
       <Pane name="replay-background" style={BACKGROUND_PANE}>
         {background.map(({ color, key, positions }) => (
           <Polyline
