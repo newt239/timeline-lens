@@ -13,7 +13,7 @@ export const MapCard = ({ label, children }: Props) => {
       ref={ref}
       aria-label={label}
       style={{ "--map-top": `${top ?? 0}px` } as CSSProperties}
-      className="h-[max(360px,calc(100dvh-var(--map-top)-6rem))] lg:h-[max(420px,calc(100dvh-var(--map-top)-2rem))]"
+      className="h-[max(360px,calc(100svh-var(--map-top)-6rem))] lg:h-[max(420px,calc(100svh-var(--map-top)-2rem))]"
     >
       <Card className="relative isolate size-full overflow-hidden p-0">
         {top !== undefined && children}

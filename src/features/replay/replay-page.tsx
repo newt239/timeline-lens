@@ -154,6 +154,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
           progress={progress}
           playbackMs={playbackMs}
           follow={follow}
+          isPlaying={isPlaying}
           isSteady={isSteady}
           zoomOffset={zoomOffset}
           isThinned={!isDetailed}
@@ -184,7 +185,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
         )}
         <section
           aria-label="再生"
-          className="absolute right-3 bottom-8 left-3 z-[1000] flex items-center gap-1.5 rounded-full border border-default bg-overlay/90 p-1.5 text-overlay-foreground shadow-overlay backdrop-blur-md sm:right-auto sm:bottom-3 sm:w-[32rem]"
+          className="absolute right-3 bottom-[calc(var(--map-edge-radius)+0.75rem)] left-3 z-[1000] flex items-center gap-1.5 rounded-full border border-default bg-overlay/90 p-1.5 text-overlay-foreground shadow-overlay backdrop-blur-md sm:right-auto sm:bottom-3 sm:w-[32rem]"
         >
           <Button
             isIconOnly
