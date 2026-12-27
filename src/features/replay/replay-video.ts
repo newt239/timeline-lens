@@ -46,8 +46,6 @@ const MIN_TRANSITION_BIAS = 1;
 const MAX_TILE_BIAS = 3;
 const MIN_POINT_GAP_PX = 1.5;
 const EQUATOR_METERS = 40_075_016.686;
-const ACTIVE_ZONE_DASH = 20;
-const ACTIVE_ZONE_DASH_MS = 120;
 
 export const CAN_EXPORT_VIDEO = typeof VideoEncoder !== "undefined";
 
@@ -67,7 +65,6 @@ type Frame = {
   camera: Camera;
   position: RoutePosition;
   tileZoom: number;
-  elapsedMs: number;
   activeZone: number | undefined;
 };
 
@@ -126,7 +123,6 @@ const planFrames = (route: Route, playbackMs: number, options: CameraOptions) =>
       frames.push({
         activeZone: route.segments[position.segmentIndex]?.hiddenZone,
         camera,
-        elapsedMs: progress * playbackMs,
         position,
       });
     }
@@ -142,7 +138,6 @@ const planFrames = (route: Route, playbackMs: number, options: CameraOptions) =>
     frames.push({
       activeZone: undefined,
       camera: overview(Math.min(1, Math.max(0, ratio))),
-      elapsedMs: last.elapsedMs,
       position: last.position,
     });
   }
@@ -306,7 +301,7 @@ const drawFrame = (
   tiles: Map<string, HTMLImageElement>,
   drawCard: ReturnType<typeof createReplayCard>,
 ) => {
-  const { activeZone, camera, elapsedMs, position, tileZoom } = frame;
+  const { activeZone, camera, position, tileZoom } = frame;
   const view = viewOf(camera);
 
   context.fillStyle = "#e9ecef";
@@ -361,12 +356,7 @@ const drawFrame = (
     context.lineCap = "butt";
     context.lineWidth = isActive ? 7 : 3;
     context.strokeStyle = isActive ? "#1971c2" : "rgba(73, 80, 87, 0.7)";
-    if (isActive) {
-      context.setLineDash([ACTIVE_ZONE_DASH, ACTIVE_ZONE_DASH]);
-      context.lineDashOffset = -((elapsedMs / ACTIVE_ZONE_DASH_MS) % 2) * ACTIVE_ZONE_DASH;
-    }
     context.stroke();
-    context.setLineDash([]);
     context.lineCap = "round";
   }
 
