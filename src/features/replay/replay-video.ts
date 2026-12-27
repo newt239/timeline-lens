@@ -59,6 +59,10 @@ const projectZones = (zones: HomeZone[]): ProjectedZone[] =>
     radius: radiusMeters / (EQUATOR_METERS * Math.cos((center.lat * Math.PI) / 180)),
   }));
 
+const ATTRIBUTION_INSET = 12;
+const ATTRIBUTION_HEIGHT = 24;
+const ATTRIBUTION_PADDING = 12;
+
 type View = { centerX: number; centerY: number; scale: number };
 
 type Frame = {
@@ -375,12 +379,16 @@ const drawFrame = (
 
   const attribution = "© OpenStreetMap contributors";
   context.font = "14px system-ui, -apple-system, sans-serif";
-  const attributionWidth = context.measureText(attribution).width;
-  context.fillStyle = "rgba(255, 255, 255, 0.8)";
-  context.fillRect(size.width - attributionWidth - 16, size.height - 24, attributionWidth + 16, 24);
+  const pillWidth = context.measureText(attribution).width + ATTRIBUTION_PADDING * 2;
+  const left = size.width - pillWidth - ATTRIBUTION_INSET;
+  const top = size.height - ATTRIBUTION_HEIGHT - ATTRIBUTION_INSET;
+  context.fillStyle = "rgba(255, 255, 255, 0.6)";
+  context.beginPath();
+  context.roundRect(left, top, pillWidth, ATTRIBUTION_HEIGHT, ATTRIBUTION_HEIGHT / 2);
+  context.fill();
   context.fillStyle = "#212529";
-  context.textBaseline = "top";
-  context.fillText(attribution, size.width - attributionWidth - 8, size.height - 19);
+  context.textBaseline = "middle";
+  context.fillText(attribution, left + ATTRIBUTION_PADDING, top + ATTRIBUTION_HEIGHT / 2 + 1);
 };
 
 const yieldToBrowser = async () =>
