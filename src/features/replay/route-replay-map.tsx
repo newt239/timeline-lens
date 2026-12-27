@@ -77,19 +77,14 @@ const HIDDEN_ZONE_OPTIONS = {
   weight: 2,
 };
 
-const ACTIVE_ZONE_DASH = 14;
-const ACTIVE_ZONE_DASH_MS = 120;
-
-const activeZoneOptions = (elapsedMs: number) => ({
+const ACTIVE_ZONE_OPTIONS = {
   ...HIDDEN_ZONE_OPTIONS,
   color: "#1971c2",
-  dashArray: `${ACTIVE_ZONE_DASH} ${ACTIVE_ZONE_DASH}`,
-  dashOffset: String(-((elapsedMs / ACTIVE_ZONE_DASH_MS) % 2) * ACTIVE_ZONE_DASH),
   fillColor: "#1971c2",
   fillOpacity: 0.3,
   opacity: 1,
   weight: 5,
-});
+};
 
 const CASING_OPTIONS = { color: "#ffffff", interactive: false, opacity: 0.9, weight: 9 };
 
@@ -311,9 +306,7 @@ export const RouteReplayMap = ({
             key={`${center.lat},${center.lng}`}
             center={toTuple(center)}
             radius={radiusMeters}
-            pathOptions={
-              index === activeZone ? activeZoneOptions(progress * playbackMs) : HIDDEN_ZONE_OPTIONS
-            }
+            pathOptions={index === activeZone ? ACTIVE_ZONE_OPTIONS : HIDDEN_ZONE_OPTIONS}
           />
         ))}
       </Pane>

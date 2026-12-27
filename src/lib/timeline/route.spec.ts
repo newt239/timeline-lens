@@ -1,7 +1,8 @@
 import { expect, test } from "vite-plus/test";
 
+import { haversineMeters } from "#/lib/geo";
 import { planCameraPath } from "#/lib/timeline/camera";
-import { buildRoute, planPlayback, positionAt } from "#/lib/timeline/route";
+import { buildGaps, buildRoute, planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { TimelineEntry } from "#/lib/timeline/types";
 
@@ -284,4 +285,67 @@ test("飛行機が続くときは間で地上の倍率に戻さない", () => {
   const cruising = zooms.slice(zooms.indexOf(lowest), zooms.lastIndexOf(lowest) + 1);
   expect(new Set(cruising)).toStrictEqual(new Set([lowest]));
   expect((cruising.length / 3000) * durationMs).toBeGreaterThan(3500);
+});
+
+const HOUR_MS = 3_600_000;
+
+test("遠く離れた2点の間は大圏航路に沿った点で埋める", () => {
+  const tokyo = { lat: 35.55, lng: 139.78 };
+  const london = { lat: 51.47, lng: -0.45 };
+  const flight = {
+    activityType: "FLYING",
+    distanceMeters: 0,
+    end: 12 * HOUR_MS,
+    from: tokyo,
+    kind: "activity",
+    path: [],
+    start: 0,
+    to: london,
+  } satisfies TimelineEntry;
+  const segment = buildRoute([flight]).segments[0];
+
+  expect(segment?.points.length).toBeGreaterThan(50);
+  expect(Math.max(...(segment?.points.map(({ lat }) => lat) ?? []))).toBeGreaterThan(65);
+  expect(segment?.distances.at(-1)).toBeCloseTo(haversineMeters(tokyo, london), -3);
+  expect(segment?.times).toStrictEqual(segment?.times.toSorted((a, b) => a - b));
+  expect(segment?.times.at(-1)).toBe(12 * HOUR_MS);
+});
+
+test("180度の経線をまたぐ2点の間には点を足さない", () => {
+  const route = buildRoute([activity(0, 10 * HOUR_MS, [139.78, -118.4], "FLYING")]);
+
+  expect(route.segments[0]?.points).toHaveLength(2);
+});
+
+test("移動の間の途切れは、その時間で届く距離なら記録なしの区間としてつなぐ", () => {
+  const entries = [
+    activity(0, HOUR_MS, [139, 139.1], "IN_TRAIN"),
+    activity(2 * HOUR_MS, 3 * HOUR_MS, [140.1, 140.2], "IN_TRAIN"),
+  ];
+  const route = buildRoute(entries);
+
+  expect(route.segments.map((segment) => segment.activityType)).toStrictEqual([
+    "IN_TRAIN",
+    "GAP",
+    "IN_TRAIN",
+  ]);
+  const gap = route.segments[1];
+  expect(gap?.points[0]).toStrictEqual({ lat: 35, lng: 139.1 });
+  expect(gap?.points.at(-1)).toStrictEqual({ lat: 35, lng: 140.1 });
+  expect(gap?.times[0]).toBe(HOUR_MS);
+  expect(gap?.times.at(-1)).toBe(2 * HOUR_MS);
+  expect(buildGaps(entries)).toHaveLength(1);
+});
+
+test("近すぎる途切れ、速すぎる途切れ、長く空いた途切れはつながない", () => {
+  const gapsOf = (idleMs: number, lng: number, activityType: string) =>
+    buildGaps([
+      activity(0, HOUR_MS, [139, 139.1], activityType),
+      activity(HOUR_MS + idleMs, 2 * HOUR_MS + idleMs, [lng, lng + 0.1], activityType),
+    ]);
+
+  expect(gapsOf(HOUR_MS, 139.102, "IN_TRAIN")).toHaveLength(0);
+  expect(gapsOf(HOUR_MS, 140.1, "WALKING")).toHaveLength(0);
+  expect(gapsOf(13 * HOUR_MS, 140.1, "IN_TRAIN")).toHaveLength(0);
+  expect(gapsOf(13 * HOUR_MS, 140.1, "FLYING")).toHaveLength(1);
 });

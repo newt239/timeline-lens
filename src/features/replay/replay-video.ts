@@ -46,8 +46,6 @@ const MIN_TRANSITION_BIAS = 1;
 const MAX_TILE_BIAS = 3;
 const MIN_POINT_GAP_PX = 1.5;
 const EQUATOR_METERS = 40_075_016.686;
-const ACTIVE_ZONE_DASH = 20;
-const ACTIVE_ZONE_DASH_MS = 120;
 
 export const CAN_EXPORT_VIDEO = typeof VideoEncoder !== "undefined";
 
@@ -61,13 +59,16 @@ const projectZones = (zones: HomeZone[]): ProjectedZone[] =>
     radius: radiusMeters / (EQUATOR_METERS * Math.cos((center.lat * Math.PI) / 180)),
   }));
 
+const ATTRIBUTION_INSET = 12;
+const ATTRIBUTION_HEIGHT = 24;
+const ATTRIBUTION_PADDING = 12;
+
 type View = { centerX: number; centerY: number; scale: number };
 
 type Frame = {
   camera: Camera;
   position: RoutePosition;
   tileZoom: number;
-  elapsedMs: number;
   activeZone: number | undefined;
 };
 
@@ -126,7 +127,6 @@ const planFrames = (route: Route, playbackMs: number, options: CameraOptions) =>
       frames.push({
         activeZone: route.segments[position.segmentIndex]?.hiddenZone,
         camera,
-        elapsedMs: progress * playbackMs,
         position,
       });
     }
@@ -142,7 +142,6 @@ const planFrames = (route: Route, playbackMs: number, options: CameraOptions) =>
     frames.push({
       activeZone: undefined,
       camera: overview(Math.min(1, Math.max(0, ratio))),
-      elapsedMs: last.elapsedMs,
       position: last.position,
     });
   }
@@ -306,7 +305,7 @@ const drawFrame = (
   tiles: Map<string, HTMLImageElement>,
   drawCard: ReturnType<typeof createReplayCard>,
 ) => {
-  const { activeZone, camera, elapsedMs, position, tileZoom } = frame;
+  const { activeZone, camera, position, tileZoom } = frame;
   const view = viewOf(camera);
 
   context.fillStyle = "#e9ecef";
@@ -361,12 +360,7 @@ const drawFrame = (
     context.lineCap = "butt";
     context.lineWidth = isActive ? 7 : 3;
     context.strokeStyle = isActive ? "#1971c2" : "rgba(73, 80, 87, 0.7)";
-    if (isActive) {
-      context.setLineDash([ACTIVE_ZONE_DASH, ACTIVE_ZONE_DASH]);
-      context.lineDashOffset = -((elapsedMs / ACTIVE_ZONE_DASH_MS) % 2) * ACTIVE_ZONE_DASH;
-    }
     context.stroke();
-    context.setLineDash([]);
     context.lineCap = "round";
   }
 
@@ -385,12 +379,16 @@ const drawFrame = (
 
   const attribution = "© OpenStreetMap contributors";
   context.font = "14px system-ui, -apple-system, sans-serif";
-  const attributionWidth = context.measureText(attribution).width;
-  context.fillStyle = "rgba(255, 255, 255, 0.8)";
-  context.fillRect(size.width - attributionWidth - 16, size.height - 24, attributionWidth + 16, 24);
+  const pillWidth = context.measureText(attribution).width + ATTRIBUTION_PADDING * 2;
+  const left = size.width - pillWidth - ATTRIBUTION_INSET;
+  const top = size.height - ATTRIBUTION_HEIGHT - ATTRIBUTION_INSET;
+  context.fillStyle = "rgba(255, 255, 255, 0.6)";
+  context.beginPath();
+  context.roundRect(left, top, pillWidth, ATTRIBUTION_HEIGHT, ATTRIBUTION_HEIGHT / 2);
+  context.fill();
   context.fillStyle = "#212529";
-  context.textBaseline = "top";
-  context.fillText(attribution, size.width - attributionWidth - 8, size.height - 19);
+  context.textBaseline = "middle";
+  context.fillText(attribution, left + ATTRIBUTION_PADDING, top + ATTRIBUTION_HEIGHT / 2 + 1);
 };
 
 const yieldToBrowser = async () =>

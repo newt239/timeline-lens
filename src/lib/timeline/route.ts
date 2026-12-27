@@ -1,4 +1,4 @@
-import { haversineMeters } from "#/lib/geo";
+import { greatCircleBetween, haversineMeters } from "#/lib/geo";
 
 import type { LatLng } from "#/lib/geo";
 import type { Activity, TimelineEntry } from "#/lib/timeline/types";
@@ -77,17 +77,91 @@ export const activityTrack = (activity: Activity, track: Track): Track => {
   };
 };
 
+export const alongGreatCircles = (track: Track): Track => {
+  const points: LatLng[] = [];
+  const times: number[] = [];
+  for (const [index, point] of track.points.entries()) {
+    const previous = track.points[index - 1];
+    const time = track.times[index] ?? 0;
+    if (previous) {
+      const previousTime = track.times[index - 1] ?? time;
+      const between = greatCircleBetween(previous, point);
+      for (const [step, middle] of between.entries()) {
+        points.push(middle);
+        times.push(previousTime + ((time - previousTime) * (step + 1)) / (between.length + 1));
+      }
+    }
+    points.push(point);
+    times.push(time);
+  }
+  return points.length === track.points.length ? track : { points, times };
+};
+
+const GAP_ACTIVITY_TYPE = "GAP";
+
+type GapRule = { maxMs: number; maxSpeed: number };
+
+const HOUR_MS = 3_600_000;
+const MIN_GAP_METERS = 300;
+
+const ON_FOOT_GAP: GapRule = { maxMs: 6 * HOUR_MS, maxSpeed: 3 };
+const RAIL_GAP: GapRule = { maxMs: 12 * HOUR_MS, maxSpeed: 100 };
+const ROAD_GAP: GapRule = { maxMs: 12 * HOUR_MS, maxSpeed: 45 };
+
+const GAP_RULES: Record<string, GapRule> = {
+  CYCLING: { maxMs: 6 * HOUR_MS, maxSpeed: 12 },
+  FLYING: { maxMs: 48 * HOUR_MS, maxSpeed: 320 },
+  IN_BUS: RAIL_GAP,
+  IN_SUBWAY: RAIL_GAP,
+  IN_TRAIN: RAIL_GAP,
+  IN_TRAM: RAIL_GAP,
+  RUNNING: ON_FOOT_GAP,
+  STILL: ON_FOOT_GAP,
+  WALKING: ON_FOOT_GAP,
+};
+
+const gapRuleOf = (activityType: string) => GAP_RULES[activityType] ?? ROAD_GAP;
+
+const gapBetween = (previous: Activity, next: Activity): Track | undefined => {
+  const idleMs = next.start - previous.end;
+  const meters = haversineMeters(previous.to, next.from);
+  const rules = [gapRuleOf(previous.activityType), gapRuleOf(next.activityType)];
+  const rule = rules[0]!.maxSpeed >= rules[1]!.maxSpeed ? rules[0]! : rules[1]!;
+  if (
+    idleMs < 0 ||
+    meters < MIN_GAP_METERS ||
+    idleMs > rule.maxMs ||
+    meters > (rule.maxSpeed * idleMs) / 1000
+  ) {
+    return undefined;
+  }
+  return alongGreatCircles({ points: [previous.to, next.from], times: [previous.end, next.start] });
+};
+
+const sortedActivities = (entries: TimelineEntry[]) =>
+  entries.filter((entry) => entry.kind === "activity").toSorted((a, b) => a.start - b.start);
+
+export const buildGaps = (entries: TimelineEntry[]): Track[] =>
+  sortedActivities(entries).flatMap((activity, index, activities) => {
+    const previous = activities[index - 1];
+    const gap = previous && gapBetween(previous, activity);
+    return gap ? [gap] : [];
+  });
+
 export const buildRoute = (entries: TimelineEntry[]): Route => {
   const track = buildTrack(entries);
-  const activities = entries
-    .filter((entry) => entry.kind === "activity")
-    .toSorted((a, b) => a.start - b.start);
+  const activities = sortedActivities(entries);
   const sources =
     activities.length > 0
-      ? activities.map((activity) => ({
-          activityType: activity.activityType,
-          track: activityTrack(activity, track),
-        }))
+      ? activities.flatMap((activity, index) => {
+          const previous = activities[index - 1];
+          const gap = previous && gapBetween(previous, activity);
+          const source = {
+            activityType: activity.activityType,
+            track: alongGreatCircles(activityTrack(activity, track)),
+          };
+          return gap ? [{ activityType: GAP_ACTIVITY_TYPE, track: gap }, source] : [source];
+        })
       : entries
           .filter((entry) => entry.kind === "path")
           .toSorted((a, b) => a.start - b.start)

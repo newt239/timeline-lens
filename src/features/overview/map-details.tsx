@@ -7,7 +7,7 @@ import type { LatLng } from "#/lib/geo";
 import type { PointCluster, ThinEdge } from "#/lib/thin";
 import type { Activity, Visit } from "#/lib/timeline/types";
 
-export type ActivityLine = { activity: Activity; points: LatLng[] };
+export type ActivityLine = { activity: Activity; isStraight: boolean; points: LatLng[] };
 
 export const VisitDetail = ({
   cluster: { item, count, weight },

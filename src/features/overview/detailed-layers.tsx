@@ -6,7 +6,7 @@ import { ActivityIcon } from "#/components/activity-icon";
 import { TimeRange } from "#/features/overview/time-range";
 import { formatDistance } from "#/lib/date";
 import { activityColor, activityLabel, SEMANTIC_LABELS } from "#/lib/timeline/labels";
-import { activityTrack, buildTrack } from "#/lib/timeline/route";
+import { activityTrack, alongGreatCircles, buildTrack } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
 import type { SemanticType, TimelineEntry } from "#/lib/timeline/types";
@@ -36,10 +36,14 @@ export const DetailedLayers = ({
     () =>
       entries
         .filter((entry) => entry.kind === "activity")
-        .map((activity) => ({
-          activity,
-          positions: activityTrack(activity, track).points.map(toTuple),
-        })),
+        .map((activity) => {
+          const recorded = activityTrack(activity, track);
+          return {
+            activity,
+            isStraight: recorded.points.length <= 2,
+            positions: alongGreatCircles(recorded).points.map(toTuple),
+          };
+        }),
     [entries, track],
   );
 
@@ -64,13 +68,13 @@ export const DetailedLayers = ({
           />
         ))}
       {showActivities &&
-        activityLines.map(({ activity, positions }) => (
+        activityLines.map(({ activity, isStraight, positions }) => (
           <Polyline
             key={`activity-${activity.start}-${activity.end}`}
             positions={positions}
             pathOptions={{
               color: activityColor(activity.activityType),
-              dashArray: positions.length <= 2 ? "8 8" : undefined,
+              dashArray: isStraight ? "8 8" : undefined,
               lineCap: "round",
               lineJoin: "round",
               opacity: 1,

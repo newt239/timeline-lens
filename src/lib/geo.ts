@@ -1,5 +1,7 @@
 export type LatLng = { lat: number; lng: number };
 
+const EARTH_RADIUS_METERS = 6_371_000;
+
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
 const isValidLatLng = (lat: number, lng: number) =>
@@ -37,7 +39,35 @@ export const haversineMeters = (a: LatLng, b: LatLng) => {
   const h =
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(h));
+};
+
+const GREAT_CIRCLE_STEP = toRadians(0.5);
+const GREAT_CIRCLE_MAX_STEPS = 128;
+
+export const greatCircleBetween = (from: LatLng, to: LatLng): LatLng[] => {
+  const angle = haversineMeters(from, to) / EARTH_RADIUS_METERS;
+  const sine = Math.sin(angle);
+  if (angle <= GREAT_CIRCLE_STEP || sine < 1e-6 || Math.abs(to.lng - from.lng) > 180) {
+    return [];
+  }
+  const fromLat = toRadians(from.lat);
+  const fromLng = toRadians(from.lng);
+  const toLat = toRadians(to.lat);
+  const toLng = toRadians(to.lng);
+  const steps = Math.min(GREAT_CIRCLE_MAX_STEPS, Math.ceil(angle / GREAT_CIRCLE_STEP));
+  return Array.from({ length: steps - 1 }, (_, index) => {
+    const ratio = (index + 1) / steps;
+    const a = Math.sin((1 - ratio) * angle) / sine;
+    const b = Math.sin(ratio * angle) / sine;
+    const x = a * Math.cos(fromLat) * Math.cos(fromLng) + b * Math.cos(toLat) * Math.cos(toLng);
+    const y = a * Math.cos(fromLat) * Math.sin(fromLng) + b * Math.cos(toLat) * Math.sin(toLng);
+    const z = a * Math.sin(fromLat) + b * Math.sin(toLat);
+    return {
+      lat: (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI,
+      lng: (Math.atan2(y, x) * 180) / Math.PI,
+    };
+  });
 };
 
 export type WorldPoint = { x: number; y: number };
