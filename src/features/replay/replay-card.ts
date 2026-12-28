@@ -91,6 +91,7 @@ export const createReplayCard = (activityTypes: string[], showsTime: boolean) =>
   const titleFont = `bold ${TITLE.size}px ${fontFamily}`;
   const detailFont = `bold ${DETAIL.size}px ${fontFamily}`;
   const labels = [...icons.keys()].map(activityLabel);
+  const showsActivity = labels.length > 0;
   let metrics: { detailWidth: number; digitWidth: number } | undefined;
 
   return (context: CanvasRenderingContext2D, { activityType, time }: RoutePosition) => {
@@ -102,7 +103,7 @@ export const createReplayCard = (activityTypes: string[], showsTime: boolean) =>
 
     if (!metrics) {
       context.font = detailFont;
-      const detailWidth = ICON_SIZE + ICON_GAP + widest(context, labels);
+      const detailWidth = showsActivity ? ICON_SIZE + ICON_GAP + widest(context, labels) : 0;
       context.font = titleFont;
       metrics = { detailWidth, digitWidth: widest(context, DIGITS) };
     }
@@ -115,7 +116,8 @@ export const createReplayCard = (activityTypes: string[], showsTime: boolean) =>
     );
     const titleWidth = title.reduce((sum, part) => sum + part.width, 0);
     const width = Math.max(titleWidth, detailWidth) + PADDING_X * 2;
-    const height = PADDING_Y * 2 + TITLE.lineHeight + LINE_GAP + DETAIL.lineHeight;
+    const height =
+      PADDING_Y * 2 + TITLE.lineHeight + (showsActivity ? LINE_GAP + DETAIL.lineHeight : 0);
 
     context.save();
     context.beginPath();
@@ -152,6 +154,10 @@ export const createReplayCard = (activityTypes: string[], showsTime: boolean) =>
         context.fillText(part.text, titleX, titleBaseline);
       }
       titleX += part.width;
+    }
+    if (!showsActivity) {
+      context.restore();
+      return;
     }
 
     const detailTop = PADDING_Y + TITLE.lineHeight + LINE_GAP;

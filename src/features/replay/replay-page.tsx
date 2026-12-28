@@ -63,8 +63,16 @@ const NO_ZONES: HomeZone[] = [];
 const NO_SHIFTS: PlaceShift[] = [];
 
 export const ReplayPage = ({ entries, homeZones, placeShifts, isDetailed }: Props) => {
-  const { follow, homeRadiusMeters, isPlaceShifted, isSteady, showsCard, showsTime, zoomOffset } =
-    useReplayOptions();
+  const {
+    follow,
+    homeRadiusMeters,
+    isPlaceShifted,
+    isSteady,
+    showsActivity,
+    showsCard,
+    showsTime,
+    zoomOffset,
+  } = useReplayOptions();
   const hiddenZones = useMemo(
     () =>
       homeRadiusMeters === undefined
@@ -103,6 +111,7 @@ export const ReplayPage = ({ entries, homeZones, placeShifts, isDetailed }: Prop
         onProgress: setVideoProgress,
         playback,
         route,
+        showsActivity,
         showsCard,
         showsTime,
         zoomOffset,
@@ -193,10 +202,12 @@ export const ReplayPage = ({ entries, homeZones, placeShifts, isDetailed }: Prop
                 )}
               </span>
             </p>
-            <p className="flex items-center gap-1.5 text-sm font-bold text-muted">
-              <ActivityIcon type={position.activityType} className="size-4" />
-              {activityLabel(position.activityType)}
-            </p>
+            {showsActivity && (
+              <p className="flex items-center gap-1.5 text-sm font-bold text-muted">
+                <ActivityIcon type={position.activityType} className="size-4" />
+                {activityLabel(position.activityType)}
+              </p>
+            )}
           </div>
         )}
         <section

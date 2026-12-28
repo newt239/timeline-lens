@@ -21,20 +21,34 @@ const BLURS = [
 ];
 const DEFAULT_BLUR_ID = String(DEFAULT_HOME_ZONE_RADIUS / 1000);
 
+const CARDS = [
+  { id: "off", label: "非表示" },
+  { id: "date", label: "日付" },
+  { id: "activity", label: "移動手段" },
+  { id: "time", label: "時刻" },
+];
+const DEFAULT_CARD_ID = "time";
+
 export const useReplayOptions = () => {
   const params = useSearchParams();
   const zoom = ZOOMS.find(({ id }) => id === params.get("zoom")) ?? ZOOMS[0]!;
   const blur =
     BLURS.find(({ id }) => id === params.get("blur")) ??
     BLURS.find(({ id }) => id === DEFAULT_BLUR_ID);
+  const cardLevel = Math.max(
+    CARDS.findIndex(({ id }) => id === (params.get("card") ?? DEFAULT_CARD_ID)),
+    0,
+  );
   return {
+    cardId: CARDS[cardLevel]!.id,
     follow: params.get("follow") !== "off",
     homeBlurId: blur?.id ?? DEFAULT_BLUR_ID,
     homeRadiusMeters: blur?.meters,
     isPlaceShifted: params.get("shift") === "on",
     isSteady: params.get("steady") !== "off",
-    showsCard: params.get("card") !== "off",
-    showsTime: params.get("time") !== "off",
+    showsActivity: cardLevel >= 2,
+    showsCard: cardLevel >= 1,
+    showsTime: cardLevel >= 3,
     zoomId: zoom.id,
     zoomOffset: zoom.offset,
   };
@@ -75,8 +89,7 @@ const OptionSwitch = ({
 type ReplayOptionsProps = { canBlurHome: boolean; canShiftPlaces: boolean };
 
 export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProps) => {
-  const { follow, homeBlurId, isPlaceShifted, isSteady, showsCard, showsTime, zoomId } =
-    useReplayOptions();
+  const { cardId, follow, homeBlurId, isPlaceShifted, isSteady, zoomId } = useReplayOptions();
   return (
     <Card>
       <Card.Header>
@@ -89,12 +102,6 @@ export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProp
         <OptionSwitch param="steady" isSelected={isSteady}>
           地図の揺れを抑える
         </OptionSwitch>
-        <OptionSwitch param="card" isSelected={showsCard}>
-          日付と移動手段を表示
-        </OptionSwitch>
-        <OptionSwitch param="time" isDisabled={!showsCard} isSelected={showsTime && showsCard}>
-          時刻を表示
-        </OptionSwitch>
         <OptionSwitch
           param="shift"
           defaultsTo="off"
@@ -103,6 +110,29 @@ export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProp
         >
           よく滞在する場所をずらす
         </OptionSwitch>
+        <div className="flex items-center gap-3">
+          <span aria-hidden className="font-medium">
+            左上カード
+          </span>
+          <ToggleButtonGroup
+            aria-label="左上カード"
+            size="sm"
+            selectionMode="single"
+            disallowEmptySelection
+            selectedKeys={new Set([cardId])}
+            onSelectionChange={(keys) => {
+              const [next = DEFAULT_CARD_ID] = [...keys].map(String);
+              setSearchParams({ card: next === DEFAULT_CARD_ID ? undefined : next });
+            }}
+          >
+            {CARDS.map(({ id, label }, index) => (
+              <ToggleButton key={id} id={id}>
+                {index > 0 && <ToggleButtonGroup.Separator />}
+                {label}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        </div>
         <div className="flex items-center gap-3">
           <span aria-hidden className="font-medium">
             自宅付近をぼかす
