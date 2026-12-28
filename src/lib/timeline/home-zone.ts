@@ -23,7 +23,7 @@ const isInZone = (point: LatLng, zone: HomeZone) => {
   return Math.hypot(x, y) <= zone.radiusMeters;
 };
 
-const secureRandom = () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32;
+export const secureRandom = () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32;
 
 export const buildHomeZones = (
   entries: TimelineEntry[],

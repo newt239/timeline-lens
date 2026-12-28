@@ -15,6 +15,7 @@ export const useReplayOptions = () => {
   return {
     follow: params.get("follow") !== "off",
     isHomeBlurred: params.get("blur") !== "off",
+    isPlaceShifted: params.get("shift") === "on",
     isSteady: params.get("steady") !== "off",
     showsCard: params.get("card") !== "off",
     showsTime: params.get("time") !== "off",
@@ -28,14 +29,22 @@ type OptionSwitchProps = {
   isDisabled?: boolean;
   isSelected: boolean;
   param: string;
+  defaultsTo?: "on" | "off";
 };
 
-const OptionSwitch = ({ children, isDisabled, isSelected, param }: OptionSwitchProps) => (
+const OptionSwitch = ({
+  children,
+  isDisabled,
+  isSelected,
+  param,
+  defaultsTo = "on",
+}: OptionSwitchProps) => (
   <Switch
     isDisabled={isDisabled}
     isSelected={isSelected}
     onChange={(next) => {
-      setSearchParams({ [param]: next ? undefined : "off" });
+      const value = next ? "on" : "off";
+      setSearchParams({ [param]: value === defaultsTo ? undefined : value });
     }}
   >
     <Switch.Content>
@@ -47,8 +56,11 @@ const OptionSwitch = ({ children, isDisabled, isSelected, param }: OptionSwitchP
   </Switch>
 );
 
-export const ReplayOptions = ({ canBlurHome }: { canBlurHome: boolean }) => {
-  const { follow, isHomeBlurred, isSteady, showsCard, showsTime, zoomId } = useReplayOptions();
+type ReplayOptionsProps = { canBlurHome: boolean; canShiftPlaces: boolean };
+
+export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProps) => {
+  const { follow, isHomeBlurred, isPlaceShifted, isSteady, showsCard, showsTime, zoomId } =
+    useReplayOptions();
   return (
     <Card>
       <Card.Header>
@@ -67,6 +79,14 @@ export const ReplayOptions = ({ canBlurHome }: { canBlurHome: boolean }) => {
           isSelected={isHomeBlurred && canBlurHome}
         >
           自宅付近をぼかす
+        </OptionSwitch>
+        <OptionSwitch
+          param="shift"
+          defaultsTo="off"
+          isDisabled={!canShiftPlaces}
+          isSelected={isPlaceShifted && canShiftPlaces}
+        >
+          よく滞在する場所をずらす
         </OptionSwitch>
         <OptionSwitch param="card" isSelected={showsCard}>
           日付と移動手段を表示

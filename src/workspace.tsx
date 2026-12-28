@@ -117,6 +117,7 @@ export const Workspace = ({ dataset, storageError, onLoad, onCloseSample, onClea
                     key={rangeKey}
                     entries={entries ?? NO_ENTRIES}
                     homeZones={source.homeZones}
+                    placeShifts={source.placeShifts}
                     isDetailed={isDetailed}
                   />
                 )}

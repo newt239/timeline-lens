@@ -27,10 +27,12 @@ import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
 import { hideRouteZones } from "#/lib/timeline/home-zone";
 import { activityLabel } from "#/lib/timeline/labels";
+import { shiftRoute } from "#/lib/timeline/place-shift";
 import { buildRoute, planPlayback, positionAt, progressAt } from "#/lib/timeline/route";
 
 import type { VideoAspect, VideoProgress } from "#/features/replay/replay-video";
 import type { HomeZone } from "#/lib/timeline/home-zone";
+import type { PlaceShift } from "#/lib/timeline/place-shift";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
 const SLIDER_STEPS = 10_000;
@@ -50,16 +52,24 @@ const FixedDigits = ({ digits }: { digits: string }) =>
     </span>
   ));
 
-type Props = { entries: TimelineEntry[]; homeZones: HomeZone[]; isDetailed: boolean };
+type Props = {
+  entries: TimelineEntry[];
+  homeZones: HomeZone[];
+  placeShifts: PlaceShift[];
+  isDetailed: boolean;
+};
 
 const NO_ZONES: HomeZone[] = [];
+const NO_SHIFTS: PlaceShift[] = [];
 
-export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
-  const { follow, isHomeBlurred, isSteady, showsCard, showsTime, zoomOffset } = useReplayOptions();
+export const ReplayPage = ({ entries, homeZones, placeShifts, isDetailed }: Props) => {
+  const { follow, isHomeBlurred, isPlaceShifted, isSteady, showsCard, showsTime, zoomOffset } =
+    useReplayOptions();
   const hiddenZones = isHomeBlurred ? homeZones : NO_ZONES;
+  const shifts = isPlaceShifted ? placeShifts : NO_SHIFTS;
   const route = useMemo(
-    () => hideRouteZones(buildRoute(entries), hiddenZones),
-    [entries, hiddenZones],
+    () => hideRouteZones(shiftRoute(buildRoute(entries), shifts), hiddenZones),
+    [entries, hiddenZones, shifts],
   );
   const params = useSearchParams();
   const speedParam = params.get("speed") ?? "1";
@@ -245,7 +255,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
         </section>
       </MapCard>
       <div className="grid gap-4 lg:grid-cols-2">
-        <ReplayOptions canBlurHome={homeZones.length > 0} />
+        <ReplayOptions canBlurHome={homeZones.length > 0} canShiftPlaces={placeShifts.length > 0} />
         <Card>
           <Card.Header>
             <Card.Title className="text-lg font-bold">動画の書き出し</Card.Title>
