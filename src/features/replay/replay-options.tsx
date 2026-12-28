@@ -89,6 +89,20 @@ export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProp
         <OptionSwitch param="steady" isSelected={isSteady}>
           地図の揺れを抑える
         </OptionSwitch>
+        <OptionSwitch param="card" isSelected={showsCard}>
+          日付と移動手段を表示
+        </OptionSwitch>
+        <OptionSwitch param="time" isDisabled={!showsCard} isSelected={showsTime && showsCard}>
+          時刻を表示
+        </OptionSwitch>
+        <OptionSwitch
+          param="shift"
+          defaultsTo="off"
+          isDisabled={!canShiftPlaces}
+          isSelected={isPlaceShifted && canShiftPlaces}
+        >
+          よく滞在する場所をずらす
+        </OptionSwitch>
         <div className="flex items-center gap-3">
           <span aria-hidden className="font-medium">
             自宅付近をぼかす
@@ -113,20 +127,6 @@ export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProp
             ))}
           </ToggleButtonGroup>
         </div>
-        <OptionSwitch
-          param="shift"
-          defaultsTo="off"
-          isDisabled={!canShiftPlaces}
-          isSelected={isPlaceShifted && canShiftPlaces}
-        >
-          よく滞在する場所をずらす
-        </OptionSwitch>
-        <OptionSwitch param="card" isSelected={showsCard}>
-          日付と移動手段を表示
-        </OptionSwitch>
-        <OptionSwitch param="time" isDisabled={!showsCard} isSelected={showsTime && showsCard}>
-          時刻を表示
-        </OptionSwitch>
         <div className="flex items-center gap-3">
           <span aria-hidden className="font-medium">
             表示範囲
