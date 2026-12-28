@@ -30,7 +30,7 @@ const commute = (day: number) => [move(day, 8, HOME, WORK), move(day, 18, WORK, 
 const replay = (entries: TimelineEntry[], isSteady = true, zoomOffset = 0) => {
   const route = buildRoute(entries);
   const playback = planPlayback(route);
-  const camera = planCameraPath(route, playback, playback.durationMs, {
+  const camera = planCameraPath(route, playback, {
     isSteady,
     viewport: VIEWPORT,
     zoomOffset,

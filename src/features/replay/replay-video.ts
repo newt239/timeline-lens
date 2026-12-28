@@ -3,12 +3,12 @@ import { toWorld } from "#/lib/geo";
 import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath, planOverview } from "#/lib/timeline/camera";
 import { activityColor } from "#/lib/timeline/labels";
-import { drawnPoints, planPlayback, positionAt } from "#/lib/timeline/route";
+import { drawnPoints, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng, WorldPoint } from "#/lib/geo";
 import type { Camera, CameraOptions } from "#/lib/timeline/camera";
 import type { HomeZone } from "#/lib/timeline/home-zone";
-import type { Route, RoutePosition } from "#/lib/timeline/route";
+import type { Playback, Route, RoutePosition } from "#/lib/timeline/route";
 
 export type VideoProgress = { phase: "tiles" | "record"; ratio: number };
 
@@ -28,7 +28,7 @@ type VideoOptions = {
   isSteady: boolean;
   zoomOffset: number;
   isThinned: boolean;
-  playbackMs: number;
+  playback: Playback;
   aspect: VideoAspect;
   hiddenZones: HomeZone[];
   showsTime: boolean;
@@ -114,10 +114,9 @@ const toScreen = (size: Size, view: View, x: number, y: number) => ({
   y: size.height / 2 + (y - view.centerY) * view.scale,
 });
 
-const planFrames = (route: Route, playbackMs: number, options: CameraOptions) => {
-  const playback = planPlayback(route);
-  const cameraPath = planCameraPath(route, playback, playbackMs, options);
-  const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
+const planFrames = (route: Route, playback: Playback, options: CameraOptions) => {
+  const cameraPath = planCameraPath(route, playback, options);
+  const moving = Math.max(2, Math.round((playback.durationMs / 1000) * FPS) + 1);
   const frames: Omit<Frame, "tileZoom">[] = [];
   for (let index = 0; index < moving; index += 1) {
     const progress = index / (moving - 1);
@@ -140,7 +139,7 @@ const planFrames = (route: Route, playbackMs: number, options: CameraOptions) =>
   for (let index = 1; index <= ending; index += 1) {
     const ratio = (index / FPS - END_HOLD_SECONDS) / OVERVIEW_SECONDS;
     frames.push({
-      activeZone: undefined,
+      activeZone: last.activeZone,
       camera: overview(Math.min(1, Math.max(0, ratio))),
       position: last.position,
     });
@@ -268,10 +267,10 @@ const tracePath = (
   size: Size,
   view: View,
   segment: ProjectedSegment,
-  count: number,
+  limit: number,
   tip?: WorldPoint,
 ) => {
-  context.beginPath();
+  const count = Math.min(limit, segment.xs.length);
   let lastX = Number.NaN;
   let lastY = Number.NaN;
   for (let index = 0; index < count; index += 1) {
@@ -319,6 +318,7 @@ const drawFrame = (
   context.lineWidth = 4;
   for (const stroke of strokes.flat()) {
     context.strokeStyle = stroke.color;
+    context.beginPath();
     tracePath(context, size, view, stroke, stroke.xs.length);
     context.stroke();
   }
@@ -330,7 +330,7 @@ const drawFrame = (
     ...strokes.slice(0, position.segmentIndex).flat(),
     ...(current ? [current] : []),
   ];
-  for (const segment of traveled) {
+  const traceTraveled = (segment: ProjectedSegment) => {
     const isCurrent = segment === current;
     tracePath(
       context,
@@ -340,14 +340,26 @@ const drawFrame = (
       isCurrent ? position.pointIndex + 1 : segment.xs.length,
       isCurrent ? tip : undefined,
     );
-    context.globalAlpha = 0.9;
-    context.strokeStyle = "#ffffff";
-    context.lineWidth = 12;
-    context.stroke();
-    context.globalAlpha = 1;
-    context.strokeStyle = segment.color;
-    context.lineWidth = 7;
-    context.stroke();
+  };
+  context.beginPath();
+  for (const segment of traveled) {
+    traceTraveled(segment);
+  }
+  context.globalAlpha = 0.9;
+  context.strokeStyle = "#ffffff";
+  context.lineWidth = 12;
+  context.stroke();
+  context.globalAlpha = 1;
+  context.lineWidth = 7;
+  for (const [index, segment] of traveled.entries()) {
+    if (segment.color !== traveled[index - 1]?.color) {
+      context.beginPath();
+    }
+    traceTraveled(segment);
+    if (segment.color !== traveled[index + 1]?.color) {
+      context.strokeStyle = segment.color;
+      context.stroke();
+    }
   }
 
   for (const [index, zone] of zones.entries()) {
@@ -407,7 +419,7 @@ export const recordReplayVideo = async ({
   isSteady,
   zoomOffset,
   isThinned,
-  playbackMs,
+  playback,
   aspect,
   hiddenZones,
   showsTime,
@@ -432,7 +444,7 @@ export const recordReplayVideo = async ({
   }
 
   const { frames, keys } = assignTileZooms(
-    planFrames(route, playbackMs, { isSteady, viewport: size, zoomOffset }),
+    planFrames(route, playback, { isSteady, viewport: size, zoomOffset }),
     size,
   );
   const tiles = await loadTiles(keys, (ratio) => {

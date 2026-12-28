@@ -242,7 +242,7 @@ export const positionAt = (route: Route, clock: number): RoutePosition | undefin
 
 export type Pace = (progress: number) => number;
 
-export type Playback = { durationMs: number; pace: Pace; segmentStarts: number[] };
+export type Playback = { durationMs: number; pace: Pace; segmentStarts: number[]; speed: number };
 
 const PLAYBACK_MS_PER_METER = 11 / 1000;
 const PLAYBACK_MS_PER_CLOCK_MS = 60 / 3_600_000;
@@ -250,6 +250,7 @@ const MAX_GAP_CLOCK_MS = 10 * 60_000;
 const MIN_PLAYBACK_MS = 3000;
 const LONG_FLIGHT_METERS = 2_000_000;
 const MAX_FLIGHT_MS = 3000;
+const MIN_FLIGHT_MS = 2500;
 const FLIGHT_RAMP_MS = 1000;
 
 export const isFlight = (segment: RouteSegment) => segment.activityType === "FLYING";
@@ -281,7 +282,7 @@ const elapsedTimes = ({ clocks, distances }: RouteSegment) => {
   });
 };
 
-export const planPlayback = (route: Route): Playback => {
+export const planPlayback = (route: Route, speed = 1): Playback => {
   const clocks = route.segments.flatMap((segment) => segment.clocks);
   const times: number[] = [];
   const starts: number[] = [];
@@ -296,7 +297,9 @@ export const planPlayback = (route: Route): Playback => {
   const plannedMs = plans.reduce((sum, { ms, scale }) => sum + ms * scale, 0);
   const stretch = Math.max(1, MIN_PLAYBACK_MS / Math.max(1, plannedMs));
   for (const { elapsed, ms, scale: baseScale, segment } of plans) {
-    const scale = baseScale * stretch;
+    const unhurried = baseScale * stretch;
+    const floor = isFlight(segment) ? Math.min(unhurried, MIN_FLIGHT_MS / Math.max(1, ms)) : 0;
+    const scale = Math.max(unhurried / speed, floor);
     const start = durationMs;
     for (const at of elapsed) {
       times.push(start + at * scale);
@@ -333,5 +336,22 @@ export const planPlayback = (route: Route): Playback => {
     durationMs,
     pace,
     segmentStarts: starts.map((start) => start / Math.max(1, durationMs)),
+    speed,
   };
+};
+
+const PROGRESS_SEARCH_STEPS = 40;
+
+export const progressAt = (pace: Pace, clock: number) => {
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < PROGRESS_SEARCH_STEPS; step += 1) {
+    const middle = (low + high) / 2;
+    if (pace(middle) < clock) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return high;
 };

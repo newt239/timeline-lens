@@ -26,7 +26,6 @@ type Props = {
   playback: Playback;
   position: RoutePosition | undefined;
   progress: number;
-  playbackMs: number;
   follow: boolean;
   isPlaying: boolean;
   isSteady: boolean;
@@ -142,7 +141,6 @@ export const RouteReplayMap = ({
   playback,
   position,
   progress,
-  playbackMs,
   follow,
   isPlaying,
   isSteady,
@@ -230,12 +228,12 @@ export const RouteReplayMap = ({
   const { x: width, y: height } = map?.getSize() ?? { x: 0, y: 0 };
   const cameraPath = useMemo(
     () =>
-      planCameraPath(route, playback, playbackMs, {
+      planCameraPath(route, playback, {
         isSteady,
         viewport: { height, width },
         zoomOffset,
       }),
-    [route, playback, playbackMs, isSteady, zoomOffset, width, height],
+    [route, playback, isSteady, zoomOffset, width, height],
   );
 
   useEffect(() => {
