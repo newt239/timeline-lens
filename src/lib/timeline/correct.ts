@@ -20,6 +20,7 @@ const MIN_DURATION_MS = 60_000;
 const DETOUR_RATIO = 2.5;
 const RAIL_DETOUR_MARGIN_METERS = 3000;
 const ROAD_DETOUR_MARGIN_METERS = 10_000;
+const OVERSHOOT_RATIO = 0.1;
 const SPIKE_RATIO = 2;
 const HUMAN_SPIKE_RATIO = 3;
 const SPIKE_MIN_METERS = 1500;
@@ -293,20 +294,21 @@ const activityContext = (activity: Activity): Context => {
   const end = { point: activity.to, time: activity.end };
   const direct = haversineMeters(activity.from, activity.to);
   const humanPowered = isHumanPowered(activity.activityType);
-  const detourLimit = Math.max(
-    direct * DETOUR_RATIO,
-    direct +
-      (RAIL_TYPES.has(activity.activityType)
-        ? RAIL_DETOUR_MARGIN_METERS
-        : ROAD_DETOUR_MARGIN_METERS),
-  );
+  const margin = RAIL_TYPES.has(activity.activityType)
+    ? RAIL_DETOUR_MARGIN_METERS
+    : ROAD_DETOUR_MARGIN_METERS;
+  const detourLimit = Math.max(direct * DETOUR_RATIO, direct + margin);
+  const farthest = direct + Math.max(margin, direct * OVERSHOOT_RATIO);
+  const isOnTheWay = (point: LatLng) => {
+    const fromStart = haversineMeters(activity.from, point);
+    const toEnd = haversineMeters(point, activity.to);
+    return fromStart + toEnd <= detourLimit && Math.max(fromStart, toEnd) <= farthest;
+  };
   return {
     check: (fix) =>
       reachable(start, fix, limit) &&
       reachable(fix, end, limit) &&
-      (humanPowered ||
-        haversineMeters(activity.from, fix.point) + haversineMeters(fix.point, activity.to) <=
-          detourLimit),
+      (humanPowered || isOnTheWay(fix.point)),
     isHumanPowered: humanPowered,
     limit,
   };

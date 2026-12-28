@@ -15,6 +15,10 @@ const SHINJUKU = { lat: 35.6905, lng: 139.7004 };
 const TOKYO = { lat: 35.6812, lng: 139.7671 };
 const OMIYA = { lat: 35.9064, lng: 139.6239 };
 const SHIN_OSAKA = { lat: 34.7334, lng: 135.5001 };
+const NAGOYA = { lat: 35.1692, lng: 136.8821 };
+const SHINAGAWA = { lat: 35.6316, lng: 139.7404 };
+const SHIN_YOKOHAMA = { lat: 35.5186, lng: 139.6304 };
+const TSU = { lat: 34.7346, lng: 136.511 };
 
 const between = (from: LatLng, to: LatLng, ratio: number) => ({
   lat: from.lat + (to.lat - from.lat) * ratio,
@@ -386,4 +390,19 @@ test("陸の上を走った車の移動と、海上の記録がない移動は�
   );
   expect(activitiesOf(onLand)[0]?.activityType).toBe("IN_PASSENGER_VEHICLE");
   expect(activitiesOf(withoutFix)[0]?.activityType).toBe("IN_PASSENGER_VEHICLE");
+});
+
+test("新幹線に乗っている間に出発地より後ろへ戻った点を取り除く", () => {
+  const corrected = correctEntries([
+    activity(0, 92 * MINUTE, NAGOYA, SHINAGAWA, "IN_TRAIN"),
+    path([
+      [Number(MINUTE), between(NAGOYA, SHINAGAWA, 0.01)],
+      [29 * MINUTE, TSU],
+      [84 * MINUTE, SHIN_YOKOHAMA],
+      [90 * MINUTE, between(SHIN_YOKOHAMA, SHINAGAWA, 0.8)],
+    ]),
+  ]);
+
+  const [track] = pathsOf(corrected);
+  expect(track?.times).toStrictEqual([Number(MINUTE), 84 * MINUTE, 90 * MINUTE]);
 });
