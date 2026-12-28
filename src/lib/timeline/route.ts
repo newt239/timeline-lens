@@ -242,7 +242,7 @@ export const positionAt = (route: Route, clock: number): RoutePosition | undefin
 
 export type Pace = (progress: number) => number;
 
-export type Playback = { durationMs: number; pace: Pace; segmentStarts: number[]; speed: number };
+export type Playback = { durationMs: number; pace: Pace; segmentStarts: number[] };
 
 const PLAYBACK_MS_PER_METER = 11 / 1000;
 const PLAYBACK_MS_PER_CLOCK_MS = 60 / 3_600_000;
@@ -336,7 +336,6 @@ export const planPlayback = (route: Route, speed = 1): Playback => {
     durationMs,
     pace,
     segmentStarts: starts.map((start) => start / Math.max(1, durationMs)),
-    speed,
   };
 };
 

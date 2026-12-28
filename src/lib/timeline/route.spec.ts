@@ -214,7 +214,7 @@ test("長距離の飛行機は3秒で再生し、前後の移動の速さは変�
   expect((segmentStarts[1] ?? 0) * durationMs).toBeCloseTo(trainMs, 3);
 });
 
-test("再生速度を上げても地上の倍率は変えず、飛行機の移動には2.5秒以上かける", () => {
+test("再生速度を上げると地上の倍率を引き、飛行機の移動には2.5秒以上かける", () => {
   const HOUR = 3_600_000;
   const route = buildRoute([
     activity(0, 2 * HOUR, [135, 139.2], "IN_TRAIN"),
@@ -227,7 +227,7 @@ test("再生速度を上げても地上の倍率は変えず、飛行機の移�
   expect(fast.durationMs).toBeCloseTo(trainMs / 4 + 2500, 3);
   expect(planPlayback(route, 0.5).durationMs).toBeCloseTo((trainMs + 3000) * 2, 3);
   expect(planCameraPath(route, fast, square(600))(0)?.zoom).toBe(
-    planCameraPath(route, normal, square(600))(0)?.zoom,
+    (planCameraPath(route, normal, square(600))(0)?.zoom ?? 0) - 2,
   );
 });
 

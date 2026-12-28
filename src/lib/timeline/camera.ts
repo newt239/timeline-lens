@@ -90,7 +90,7 @@ type FlightZoom = { start: number; end: number; enter: number; cruise: number; e
 
 export const planCameraPath = (
   route: Route,
-  { durationMs: playbackMs, pace, segmentStarts, speed }: Playback,
+  { durationMs: playbackMs, pace, segmentStarts }: Playback,
   { isSteady, viewport, zoomOffset }: CameraOptions,
 ): CameraPath => {
   if (route.segments.length === 0) {
@@ -99,7 +99,7 @@ export const planCameraPath = (
   const viewportPx = Math.min(viewport.width, viewport.height);
   const frameCount = Math.max(1, Math.round((playbackMs / 1000) * FRAMES_PER_SECOND));
   const sampleCount = Math.min(MAX_SAMPLES, frameCount);
-  const windowProgress = (LOOK_AROUND_SECONDS * 1000) / speed / Math.max(1, playbackMs);
+  const windowProgress = (LOOK_AROUND_SECONDS * 1000) / Math.max(1, playbackMs);
   const transitionProgress = ZOOM_TRANSITION_MS / Math.max(1, playbackMs);
   const legs = segmentStarts
     .map((at, segmentIndex) => ({ at, segmentIndex }))
