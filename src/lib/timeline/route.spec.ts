@@ -120,7 +120,10 @@ test("移動が大きいルートほどズームを引き、再生中の倍率�
     activity(0, 60_000, [139, 139.001], "WALKING"),
     activity(60_000, 120_000, [139.001, 139.3], "IN_TRAIN"),
   ]);
-  const mixed = planCameraPath(mixedRoute, planPlayback(mixedRoute), square(600));
+  const mixed = planCameraPath(mixedRoute, planPlayback(mixedRoute), {
+    ...square(600),
+    isSteady: false,
+  });
   const zooms = Array.from({ length: 301 }, (_, index) => mixed(index / 300)?.zoom ?? 0);
   expect(new Set(zooms).size).toBe(1);
   expect(Number.isInteger(zooms[0])).toBe(true);

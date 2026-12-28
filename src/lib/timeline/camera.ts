@@ -22,7 +22,7 @@ export type CameraPath = (progress: number) => Camera | undefined;
 const FRAMES_PER_SECOND = 60;
 const MAX_SAMPLES = 3600;
 const LOOK_AROUND_SECONDS = 0.8;
-const ZOOM_IN_LEVELS = 2;
+const ZOOM_IN_LEVELS = 1;
 const MIN_ZOOM = 3;
 const MAX_ZOOM = 17;
 const ZOOM_TRANSITION_MS = 1000;
