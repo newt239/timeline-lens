@@ -6,6 +6,7 @@ import { parseRecords } from "#/lib/timeline/parse";
 import type { DateRange } from "#/lib/date";
 import type { ParsedDataset, PreparedDataset } from "#/lib/timeline/dataset";
 import type { HomeZone } from "#/lib/timeline/home-zone";
+import type { PlaceShift } from "#/lib/timeline/place-shift";
 import type { DayStats } from "#/lib/timeline/stats";
 import type { RawRecord, TimelineEntry, TrackPath } from "#/lib/timeline/types";
 
@@ -18,7 +19,8 @@ const ENTRY_STORES = {
 const RANGED_STORES = [...Object.values(ENTRY_STORES), "records"];
 const ALL_STORES = [...RANGED_STORES, "days", "meta"];
 
-const DATASET_VERSION = 9;
+const DATASET_VERSION = 10;
+const HOME_ZONES_SINCE_VERSION = 9;
 
 const SAVE_BATCH_SIZE = 5000;
 
@@ -26,6 +28,7 @@ type DatasetMeta = {
   fullRange: DateRange;
   homeZones?: HomeZone[];
   maxRecordSpanMs: number;
+  placeShifts?: PlaceShift[];
   version?: number;
 };
 
@@ -34,6 +37,7 @@ type Query<T> = (range: DateRange) => PromiseLike<T | null>;
 export type DatasetSource = {
   fullRange: DateRange;
   homeZones: HomeZone[];
+  placeShifts: PlaceShift[];
   entries: Query<TimelineEntry[]>;
   records: Query<RawRecord[]>;
   days: Query<DayStats[]>;
@@ -115,13 +119,14 @@ const datasetRange = (entries: TimelineEntry[]): DateRange => {
 };
 
 export const saveDataset = async (
-  { entries, records, days, homeZones }: PreparedDataset,
+  { entries, records, days, homeZones, placeShifts }: PreparedDataset,
   onProgress: (ratio: number) => void = () => {},
 ) => {
   const meta: DatasetMeta = {
     fullRange: datasetRange(entries),
     homeZones,
     maxRecordSpanMs: records.reduce((max, record) => Math.max(max, record.end - record.start), 0),
+    placeShifts,
     version: DATASET_VERSION,
   };
   await runTransaction(ALL_STORES, "readwrite", clearStores);
@@ -209,6 +214,7 @@ export const memorySource = ({
   records,
   days,
   homeZones,
+  placeShifts,
 }: PreparedDataset): DatasetSource => ({
   days: cachedQuery(async ({ from, to }) => days.filter((day) => day.key >= from && day.key <= to)),
   entries: cachedQuery(async (range) => {
@@ -220,6 +226,7 @@ export const memorySource = ({
   }),
   fullRange: datasetRange(entries),
   homeZones,
+  placeShifts,
   records: cachedQuery(async (range) => {
     const { start, end } = rangeBounds(range);
     return records.filter((record) => record.start < end && record.end >= start);
@@ -266,7 +273,9 @@ export const migrateStoredDataset = async () => {
           ).toSorted(byStart),
     records,
   };
-  await saveDataset(prepareDataset(parsed, (await loadAreaLocator()) ?? undefined));
+  const prepared = prepareDataset(parsed, (await loadAreaLocator()) ?? undefined);
+  const keepsHomeZones = meta.homeZones && (meta.version ?? 0) >= HOME_ZONES_SINCE_VERSION;
+  await saveDataset(keepsHomeZones ? { ...prepared, homeZones: meta.homeZones ?? [] } : prepared);
 };
 
 export const loadStoredSource = async (migrate: () => Promise<void>) => {
@@ -301,6 +310,7 @@ export const loadStoredSource = async (migrate: () => Promise<void>) => {
     }),
     fullRange: meta.fullRange,
     homeZones: meta.homeZones ?? [],
+    placeShifts: meta.placeShifts ?? [],
     records: cachedQuery(async (range) => {
       const { start, end } = rangeBounds(range);
       const records = await readRanged<RawRecord>(["records"], start - maxRecordSpanMs, end);
