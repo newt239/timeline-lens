@@ -6,13 +6,12 @@ import { setSearchParams, useSearchParams } from "#/lib/router";
 
 const ZOOMS = [
   { id: "wide", label: "広め", offset: 0 },
-  { id: "normal", label: "標準", offset: 0 },
   { id: "close", label: "近め", offset: 1 },
 ];
 
 export const useReplayOptions = () => {
   const params = useSearchParams();
-  const zoom = ZOOMS.find(({ id }) => id === params.get("zoom")) ?? ZOOMS[1]!;
+  const zoom = ZOOMS.find(({ id }) => id === params.get("zoom")) ?? ZOOMS[0]!;
   return {
     follow: params.get("follow") !== "off",
     isHomeBlurred: params.get("blur") === "on",
@@ -91,8 +90,8 @@ export const ReplayOptions = ({ canBlurHome }: { canBlurHome: boolean }) => {
             disallowEmptySelection
             selectedKeys={new Set([zoomId])}
             onSelectionChange={(keys) => {
-              const [next = "normal"] = [...keys].map(String);
-              setSearchParams({ zoom: next === "normal" ? undefined : next });
+              const [next = "wide"] = [...keys].map(String);
+              setSearchParams({ zoom: next === "wide" ? undefined : next });
             }}
           >
             {ZOOMS.map(({ id, label }, index) => (
