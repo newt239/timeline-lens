@@ -55,7 +55,7 @@ type Props = { entries: TimelineEntry[]; homeZones: HomeZone[]; isDetailed: bool
 const NO_ZONES: HomeZone[] = [];
 
 export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
-  const { follow, isHomeBlurred, isSteady, showsTime, zoomOffset } = useReplayOptions();
+  const { follow, isHomeBlurred, isSteady, showsCard, showsTime, zoomOffset } = useReplayOptions();
   const hiddenZones = isHomeBlurred ? homeZones : NO_ZONES;
   const route = useMemo(
     () => hideRouteZones(buildRoute(entries), hiddenZones),
@@ -87,6 +87,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
         onProgress: setVideoProgress,
         playback,
         route,
+        showsCard,
         showsTime,
         zoomOffset,
       });
@@ -159,7 +160,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
           isThinned={!isDetailed}
           hiddenZones={hiddenZones}
         />
-        {position && (
+        {position && showsCard && (
           <div className="pointer-events-none absolute top-3 left-3 z-[1000] flex flex-col gap-0.5 rounded-2xl bg-background/60 px-3 py-2 backdrop-blur-sm">
             <p className="text-lg leading-tight font-bold">
               <span className="sr-only">

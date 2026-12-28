@@ -14,8 +14,9 @@ export const useReplayOptions = () => {
   const zoom = ZOOMS.find(({ id }) => id === params.get("zoom")) ?? ZOOMS[0]!;
   return {
     follow: params.get("follow") !== "off",
-    isHomeBlurred: params.get("blur") === "on",
+    isHomeBlurred: params.get("blur") !== "off",
     isSteady: params.get("steady") !== "off",
+    showsCard: params.get("card") !== "off",
     showsTime: params.get("time") !== "off",
     zoomId: zoom.id,
     zoomOffset: zoom.offset,
@@ -27,22 +28,14 @@ type OptionSwitchProps = {
   isDisabled?: boolean;
   isSelected: boolean;
   param: string;
-  defaultsTo?: "on" | "off";
 };
 
-const OptionSwitch = ({
-  children,
-  isDisabled,
-  isSelected,
-  param,
-  defaultsTo = "on",
-}: OptionSwitchProps) => (
+const OptionSwitch = ({ children, isDisabled, isSelected, param }: OptionSwitchProps) => (
   <Switch
     isDisabled={isDisabled}
     isSelected={isSelected}
     onChange={(next) => {
-      const value = next ? "on" : "off";
-      setSearchParams({ [param]: value === defaultsTo ? undefined : value });
+      setSearchParams({ [param]: next ? undefined : "off" });
     }}
   >
     <Switch.Content>
@@ -55,7 +48,7 @@ const OptionSwitch = ({
 );
 
 export const ReplayOptions = ({ canBlurHome }: { canBlurHome: boolean }) => {
-  const { follow, isHomeBlurred, isSteady, showsTime, zoomId } = useReplayOptions();
+  const { follow, isHomeBlurred, isSteady, showsCard, showsTime, zoomId } = useReplayOptions();
   return (
     <Card>
       <Card.Header>
@@ -70,13 +63,15 @@ export const ReplayOptions = ({ canBlurHome }: { canBlurHome: boolean }) => {
         </OptionSwitch>
         <OptionSwitch
           param="blur"
-          defaultsTo="off"
           isDisabled={!canBlurHome}
           isSelected={isHomeBlurred && canBlurHome}
         >
           自宅付近をぼかす
         </OptionSwitch>
-        <OptionSwitch param="time" isSelected={showsTime}>
+        <OptionSwitch param="card" isSelected={showsCard}>
+          日付と移動手段を表示
+        </OptionSwitch>
+        <OptionSwitch param="time" isDisabled={!showsCard} isSelected={showsTime && showsCard}>
           時刻を表示
         </OptionSwitch>
         <div className="flex items-center gap-3">

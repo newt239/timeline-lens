@@ -36,6 +36,7 @@ type VideoOptions = {
   playback: Playback;
   aspect: VideoAspect;
   hiddenZones: HomeZone[];
+  showsCard: boolean;
   showsTime: boolean;
   onProgress: (progress: VideoProgress) => void;
 };
@@ -319,7 +320,7 @@ const drawFrame = (
   zoneIcon: Path2D,
   frame: Frame,
   tiles: Map<string, HTMLImageElement>,
-  drawCard: ReturnType<typeof createReplayCard>,
+  drawCard: ReturnType<typeof createReplayCard> | undefined,
 ) => {
   const { activeZone, camera, position, tileLevel } = frame;
   const view = viewOf(camera);
@@ -404,7 +405,7 @@ const drawFrame = (
     context.stroke();
   }
 
-  drawCard(context, position);
+  drawCard?.(context, position);
 
   const attribution = "© OpenStreetMap contributors";
   context.font = "14px system-ui, -apple-system, sans-serif";
@@ -439,6 +440,7 @@ export const recordReplayVideo = async ({
   playback,
   aspect,
   hiddenZones,
+  showsCard,
   showsTime,
   onProgress,
 }: VideoOptions) => {
@@ -490,10 +492,12 @@ export const recordReplayVideo = async ({
   const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH });
   output.addVideoTrack(source, { frameRate: FPS });
   const segments = projectSegments(route);
-  const drawCard = createReplayCard(
-    route.segments.map(({ activityType }) => activityType),
-    showsTime,
-  );
+  const drawCard = showsCard
+    ? createReplayCard(
+        route.segments.map(({ activityType }) => activityType),
+        showsTime,
+      )
+    : undefined;
   const closestZoom = frames.reduce((zoom, { camera }) => Math.max(zoom, camera.zoom), 0);
   const strokes = projectStrokes(route, segments, isThinned ? closestZoom : undefined);
   const zones = projectZones(hiddenZones);
