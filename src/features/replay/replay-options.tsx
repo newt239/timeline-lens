@@ -10,18 +10,27 @@ const ZOOMS = [
   { id: "close", label: "近め", offset: 1 },
 ];
 
-const RADII = HOME_ZONE_RADII.map((meters) => ({ id: String(meters / 1000), meters }));
-const DEFAULT_RADIUS_ID = String(DEFAULT_HOME_ZONE_RADIUS / 1000);
+const BLUR_OFF_ID = "off";
+const BLURS = [
+  { id: BLUR_OFF_ID, label: "オフ", meters: undefined },
+  ...HOME_ZONE_RADII.map((meters) => ({
+    id: String(meters / 1000),
+    label: `${meters / 1000}km`,
+    meters,
+  })),
+];
+const DEFAULT_BLUR_ID = String(DEFAULT_HOME_ZONE_RADIUS / 1000);
 
 export const useReplayOptions = () => {
   const params = useSearchParams();
   const zoom = ZOOMS.find(({ id }) => id === params.get("zoom")) ?? ZOOMS[0]!;
-  const radius = RADII.find(({ id }) => id === params.get("radius"));
+  const blur =
+    BLURS.find(({ id }) => id === params.get("blur")) ??
+    BLURS.find(({ id }) => id === DEFAULT_BLUR_ID);
   return {
     follow: params.get("follow") !== "off",
-    homeRadiusId: radius?.id ?? DEFAULT_RADIUS_ID,
-    homeRadiusMeters: radius?.meters ?? DEFAULT_HOME_ZONE_RADIUS,
-    isHomeBlurred: params.get("blur") !== "off",
+    homeBlurId: blur?.id ?? DEFAULT_BLUR_ID,
+    homeRadiusMeters: blur?.meters,
     isPlaceShifted: params.get("shift") === "on",
     isSteady: params.get("steady") !== "off",
     showsCard: params.get("card") !== "off",
@@ -66,16 +75,8 @@ const OptionSwitch = ({
 type ReplayOptionsProps = { canBlurHome: boolean; canShiftPlaces: boolean };
 
 export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProps) => {
-  const {
-    follow,
-    homeRadiusId,
-    isHomeBlurred,
-    isPlaceShifted,
-    isSteady,
-    showsCard,
-    showsTime,
-    zoomId,
-  } = useReplayOptions();
+  const { follow, homeBlurId, isPlaceShifted, isSteady, showsCard, showsTime, zoomId } =
+    useReplayOptions();
   return (
     <Card>
       <Card.Header>
@@ -88,33 +89,26 @@ export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProp
         <OptionSwitch param="steady" isSelected={isSteady}>
           地図の揺れを抑える
         </OptionSwitch>
-        <OptionSwitch
-          param="blur"
-          isDisabled={!canBlurHome}
-          isSelected={isHomeBlurred && canBlurHome}
-        >
-          自宅付近をぼかす
-        </OptionSwitch>
         <div className="flex items-center gap-3">
           <span aria-hidden className="font-medium">
-            ぼかす半径
+            自宅付近をぼかす
           </span>
           <ToggleButtonGroup
-            aria-label="ぼかす半径"
+            aria-label="自宅付近をぼかす"
             size="sm"
             selectionMode="single"
             disallowEmptySelection
-            isDisabled={!canBlurHome || !isHomeBlurred}
-            selectedKeys={new Set([homeRadiusId])}
+            isDisabled={!canBlurHome}
+            selectedKeys={new Set([canBlurHome ? homeBlurId : BLUR_OFF_ID])}
             onSelectionChange={(keys) => {
-              const [next = DEFAULT_RADIUS_ID] = [...keys].map(String);
-              setSearchParams({ radius: next === DEFAULT_RADIUS_ID ? undefined : next });
+              const [next = DEFAULT_BLUR_ID] = [...keys].map(String);
+              setSearchParams({ blur: next === DEFAULT_BLUR_ID ? undefined : next });
             }}
           >
-            {RADII.map(({ id }, index) => (
+            {BLURS.map(({ id, label }, index) => (
               <ToggleButton key={id} id={id} className="tabular-nums">
                 {index > 0 && <ToggleButtonGroup.Separator />}
-                {id}km
+                {label}
               </ToggleButton>
             ))}
           </ToggleButtonGroup>

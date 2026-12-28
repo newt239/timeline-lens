@@ -27,11 +27,11 @@ test("自宅を含む範囲を半径ごとに、中心を自宅からずらし�
   const offsets = new Set<number>();
   for (let index = 0; index < 50; index += 1) {
     const zones = buildHomeZones([visit(home, "HOME")]);
-    expect(zones.map(({ radiusMeters }) => radiusMeters)).toStrictEqual([3000, 5000, 10_000]);
+    expect(zones.map(({ radiusMeters }) => radiusMeters)).toStrictEqual([5000, 10_000]);
     for (const { center, radiusMeters } of zones) {
       expect(haversineMeters(home, center)).toBeLessThanOrEqual(radiusMeters * 0.806);
     }
-    offsets.add(Math.round(haversineMeters(home, zones[1]!.center)));
+    offsets.add(Math.round(haversineMeters(home, zones[0]!.center)));
   }
   expect(offsets.size).toBeGreaterThan(40);
 });
@@ -49,7 +49,7 @@ test("離れた自宅ごとに範囲を作り、自宅以外の滞在からは�
   expect(
     zones.filter(({ radiusMeters }) => radiusMeters === 5000).map(({ center }) => center),
   ).toStrictEqual([home, { lat: 34.7, lng: 135.5 }]);
-  expect(zones).toHaveLength(6);
+  expect(zones).toHaveLength(4);
 });
 
 test("範囲内から出発する移動は、範囲内の時間を残したまま経路を出さない", () => {

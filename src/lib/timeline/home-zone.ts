@@ -4,7 +4,7 @@ import type { TimelineEntry } from "#/lib/timeline/types";
 
 export type HomeZone = { center: LatLng; radiusMeters: number };
 
-export const HOME_ZONE_RADII = [3000, 5000, 10_000] as const;
+export const HOME_ZONE_RADII = [5000, 10_000] as const;
 export const DEFAULT_HOME_ZONE_RADIUS = 5000;
 const MAX_CENTER_OFFSET_RATIO = 0.8;
 const METERS_PER_DEGREE = 111_320;
