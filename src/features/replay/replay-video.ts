@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { HouseIcon } from "@phosphor-icons/react";
 
 import { createReplayCard, readIconPath } from "#/features/replay/replay-card";
+import { planTileLevels } from "#/features/replay/tile-levels";
 import { toWorld } from "#/lib/geo";
 import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath, planOverview } from "#/lib/timeline/camera";
@@ -47,7 +48,8 @@ const CAMERA_REFERENCE_SHORT_SIDE_PX = 432;
 const TILE_SIZE = 256;
 const MAX_TILES = 3000;
 const BACKDROP_LEVELS = 3;
-const MIN_TRANSITION_BIAS = 1;
+const TILE_FADE_START = 0.25;
+const TILE_FADE_SPAN = 0.5;
 const MAX_TILE_BIAS = 3;
 const MIN_POINT_GAP_PX = 1.5;
 const EQUATOR_METERS = 40_075_016.686;
@@ -76,7 +78,7 @@ type View = { centerX: number; centerY: number; scale: number };
 type Frame = {
   camera: Camera;
   position: RoutePosition;
-  tileZoom: number;
+  tileLevel: number;
   activeZone: number | undefined;
 };
 
@@ -125,7 +127,7 @@ const toScreen = (size: Size, view: View, x: number, y: number) => ({
 const planFrames = (route: Route, playback: Playback, options: CameraOptions) => {
   const cameraPath = planCameraPath(route, playback, options);
   const moving = Math.max(2, Math.round((playback.durationMs / 1000) * FPS) + 1);
-  const frames: Omit<Frame, "tileZoom">[] = [];
+  const frames: Omit<Frame, "tileLevel">[] = [];
   for (let index = 0; index < moving; index += 1) {
     const progress = index / (moving - 1);
     const position = positionAt(route, playback.pace(progress));
@@ -177,22 +179,28 @@ const tileKeysAt = (size: Size, camera: Camera, tileZoom: number) => {
 
 const backdropZoom = (tileZoom: number) => Math.max(0, tileZoom - BACKDROP_LEVELS);
 
-const frameTileKeys = (size: Size, { camera, tileZoom }: Pick<Frame, "camera" | "tileZoom">) => [
-  ...tileKeysAt(size, camera, backdropZoom(tileZoom)),
-  ...tileKeysAt(size, camera, tileZoom),
-];
+const tileLevelsOf = (tileLevel: number) => {
+  const base = Math.floor(tileLevel);
+  const fade = Math.min(1, Math.max(0, (tileLevel - base - TILE_FADE_START) / TILE_FADE_SPAN));
+  return { base, fade };
+};
 
-const assignTileZooms = (frames: Omit<Frame, "tileZoom">[], size: Size) => {
-  for (let bias = MIN_TRANSITION_BIAS; ; bias += 1) {
+const frameTileKeys = (size: Size, { camera, tileLevel }: Pick<Frame, "camera" | "tileLevel">) => {
+  const { base, fade } = tileLevelsOf(tileLevel);
+  return [
+    ...tileKeysAt(size, camera, backdropZoom(base)),
+    ...(fade < 1 ? tileKeysAt(size, camera, base) : []),
+    ...(fade > 0 ? tileKeysAt(size, camera, base + 1) : []),
+  ];
+};
+
+const assignTileLevels = (frames: Omit<Frame, "tileLevel">[], size: Size) => {
+  const zooms = frames.map(({ camera }) => camera.zoom);
+  for (let bias = 0; ; bias += 1) {
     const settledBias = Math.max(0, bias - MAX_TILE_BIAS);
     const transitionBias = Math.min(MAX_TILE_BIAS, bias);
-    const planned = frames.map((frame, index) => {
-      const { zoom } = frame.camera;
-      const isSettled =
-        zoom === frames[index - 1]?.camera.zoom || zoom === frames[index + 1]?.camera.zoom;
-      const frameBias = isSettled ? settledBias : transitionBias;
-      return { ...frame, tileZoom: Math.max(0, Math.min(19, Math.round(zoom) - frameBias)) };
-    });
+    const levels = planTileLevels(zooms, settledBias, transitionBias);
+    const planned = frames.map((frame, index) => ({ ...frame, tileLevel: levels[index] ?? 0 }));
     const keys = new Set<string>();
     for (const frame of planned) {
       for (const key of frameTileKeys(size, frame)) {
@@ -313,13 +321,21 @@ const drawFrame = (
   tiles: Map<string, HTMLImageElement>,
   drawCard: ReturnType<typeof createReplayCard>,
 ) => {
-  const { activeZone, camera, position, tileZoom } = frame;
+  const { activeZone, camera, position, tileLevel } = frame;
   const view = viewOf(camera);
 
   context.fillStyle = "#e9ecef";
   context.fillRect(0, 0, size.width, size.height);
-  drawTiles(context, size, view, camera, backdropZoom(tileZoom), tiles);
-  drawTiles(context, size, view, camera, tileZoom, tiles);
+  const { base, fade } = tileLevelsOf(tileLevel);
+  drawTiles(context, size, view, camera, backdropZoom(base), tiles);
+  if (fade < 1) {
+    drawTiles(context, size, view, camera, base, tiles);
+  }
+  if (fade > 0) {
+    context.globalAlpha = fade;
+    drawTiles(context, size, view, camera, base + 1, tiles);
+    context.globalAlpha = 1;
+  }
 
   context.lineCap = "round";
   context.lineJoin = "round";
@@ -444,7 +460,7 @@ export const recordReplayVideo = async ({
     throw new Error("このブラウザは動画の書き出しに対応していません。");
   }
 
-  const { frames, keys } = assignTileZooms(
+  const { frames, keys } = assignTileLevels(
     planFrames(route, playback, {
       isSteady,
       referenceShortSidePx: CAMERA_REFERENCE_SHORT_SIDE_PX,

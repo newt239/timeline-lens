@@ -5,7 +5,7 @@ import { Card, Switch, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import { setSearchParams, useSearchParams } from "#/lib/router";
 
 const ZOOMS = [
-  { id: "wide", label: "広め", offset: -1 },
+  { id: "wide", label: "広め", offset: 0 },
   { id: "normal", label: "標準", offset: 0 },
   { id: "close", label: "近め", offset: 1 },
 ];
