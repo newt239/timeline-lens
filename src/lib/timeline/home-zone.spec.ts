@@ -23,15 +23,15 @@ const zone: HomeZone = { center: { lat: 35.7, lng: 139.8 }, radiusMeters: 30_000
 const isOnEdge = (point: Visit["location"]) =>
   Math.abs(haversineMeters(point, zone.center) - zone.radiusMeters) < 200;
 
-test("自宅を含む半径5kmの範囲を、中心を自宅からずらして作る", () => {
+test("自宅を含む範囲を半径ごとに、中心を自宅からずらして作る", () => {
   const offsets = new Set<number>();
   for (let index = 0; index < 50; index += 1) {
-    const [created, ...rest] = buildHomeZones([visit(home, "HOME")]);
-    expect(rest).toStrictEqual([]);
-    expect(created?.radiusMeters).toBe(5000);
-    const offset = haversineMeters(home, created!.center);
-    expect(offset).toBeLessThanOrEqual(4030);
-    offsets.add(Math.round(offset));
+    const zones = buildHomeZones([visit(home, "HOME")]);
+    expect(zones.map(({ radiusMeters }) => radiusMeters)).toStrictEqual([5000, 10_000]);
+    for (const { center, radiusMeters } of zones) {
+      expect(haversineMeters(home, center)).toBeLessThanOrEqual(radiusMeters * 0.806);
+    }
+    offsets.add(Math.round(haversineMeters(home, zones[0]!.center)));
   }
   expect(offsets.size).toBeGreaterThan(40);
 });
@@ -46,7 +46,10 @@ test("離れた自宅ごとに範囲を作り、自宅以外の滞在からは�
     ],
     () => 0,
   );
-  expect(zones.map(({ center }) => center)).toStrictEqual([home, { lat: 34.7, lng: 135.5 }]);
+  expect(
+    zones.filter(({ radiusMeters }) => radiusMeters === 5000).map(({ center }) => center),
+  ).toStrictEqual([home, { lat: 34.7, lng: 135.5 }]);
+  expect(zones).toHaveLength(4);
 });
 
 test("範囲内から出発する移動は、範囲内の時間を残したまま経路を出さない", () => {

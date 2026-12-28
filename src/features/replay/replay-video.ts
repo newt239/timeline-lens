@@ -464,6 +464,7 @@ export const recordReplayVideo = async ({
 
   const { frames, keys } = assignTileLevels(
     planFrames(route, playback, {
+      hiddenZones,
       isSteady,
       referenceShortSidePx: CAMERA_REFERENCE_SHORT_SIDE_PX,
       viewport: size,

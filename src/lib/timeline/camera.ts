@@ -4,6 +4,7 @@ import { isFlight, isLongFlight, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
 import type { AreaSample } from "#/lib/timeline/areas";
+import type { HomeZone } from "#/lib/timeline/home-zone";
 import type { Pace, Playback, Route, RouteSegment } from "#/lib/timeline/route";
 
 export type Camera = { center: LatLng; zoom: number };
@@ -15,6 +16,7 @@ export type CameraOptions = {
   viewport: Viewport;
   zoomOffset: number;
   referenceShortSidePx?: number;
+  hiddenZones?: HomeZone[];
 };
 
 export type CameraPath = (progress: number) => Camera | undefined;
@@ -33,6 +35,7 @@ const DAY_MS = 86_400_000;
 const AREA_REACH_RATIO = 0.75;
 const OVERVIEW_VIEWPORT_RATIO = 0.85;
 const MIN_OVERVIEW_ZOOM = 1;
+const ZONE_VIEWPORT_RATIO = 0.6;
 const EQUATOR_METERS_PER_PIXEL = 156_543.033_92;
 
 const median = (values: number[]) => {
@@ -71,6 +74,14 @@ const fitZoom = (
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 };
 
+const zoneZoom = ({ center, radiusMeters }: HomeZone, viewportPx: number) => {
+  const metersPerPixel = (2 * radiusMeters) / (viewportPx * ZONE_VIEWPORT_RATIO);
+  const zoom = Math.log2(
+    (EQUATOR_METERS_PER_PIXEL * Math.cos((center.lat * Math.PI) / 180)) / metersPerPixel,
+  );
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor(zoom)));
+};
+
 const flightZoom = (segment: RouteSegment, viewportPx: number) => {
   const { distances, points } = segment;
   const meters = (distances.at(-1) ?? 0) - (distances[0] ?? 0);
@@ -96,7 +107,13 @@ type FlightZoom = { start: number; end: number; enter: number; cruise: number; e
 export const planCameraPath = (
   route: Route,
   { durationMs: playbackMs, pace, segmentStarts }: Playback,
-  { isSteady, viewport: actualViewport, zoomOffset, referenceShortSidePx }: CameraOptions,
+  {
+    isSteady,
+    viewport: actualViewport,
+    zoomOffset,
+    referenceShortSidePx,
+    hiddenZones = [],
+  }: CameraOptions,
 ): CameraPath => {
   if (route.segments.length === 0) {
     return () => {};
@@ -119,6 +136,7 @@ export const planCameraPath = (
     .filter(({ at }, index) => (segmentStarts[index + 1] ?? 1) - at >= 1 / frameCount);
   const groundZooms: number[] = [];
   const groundSamples: AreaSample[] = [];
+  const visitedZones = new Set<HomeZone>();
   for (let index = 0; index <= sampleCount; index += 1) {
     const progress = index / sampleCount;
     const position = positionAt(route, pace(progress));
@@ -128,13 +146,21 @@ export const planCameraPath = (
         day: Math.floor(position.time / DAY_MS),
         point: toWorld(position.point),
       });
-      groundZooms.push(fitZoom(route, pace, progress, windowProgress, viewportPx));
+      if (segment.hiddenZone === undefined) {
+        groundZooms.push(fitZoom(route, pace, progress, windowProgress, viewportPx));
+      } else {
+        const zone = hiddenZones[segment.hiddenZone];
+        if (zone) {
+          visitedZones.add(zone);
+        }
+      }
     }
   }
-  const groundZoom = Math.max(
-    MIN_ZOOM,
-    Math.min(MAX_ZOOM, Math.floor(median(groundZooms)) + ZOOM_IN_LEVELS) + zoomOffset,
-  );
+  const baseZoom =
+    groundZooms.length > 0 || visitedZones.size === 0
+      ? Math.min(MAX_ZOOM, Math.floor(median(groundZooms)) + ZOOM_IN_LEVELS)
+      : Math.min(...[...visitedZones].map((zone) => zoneZoom(zone, viewportPx)));
+  const groundZoom = Math.max(MIN_ZOOM, baseZoom + zoomOffset);
   const pixels = TILE_SIZE * 2 ** groundZoom;
   const reach = {
     x: (viewport.width * AREA_REACH_RATIO) / 2 / pixels,

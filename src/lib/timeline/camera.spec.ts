@@ -2,10 +2,12 @@ import { expect, test } from "vite-plus/test";
 
 import { toWorld } from "#/lib/geo";
 import { planCameraPath, planOverview } from "#/lib/timeline/camera";
+import { hideRouteZones } from "#/lib/timeline/home-zone";
 import { buildRoute, planPlayback, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng } from "#/lib/geo";
 import type { Camera } from "#/lib/timeline/camera";
+import type { HomeZone } from "#/lib/timeline/home-zone";
 import type { TimelineEntry } from "#/lib/timeline/types";
 
 const DAY = 86_400_000;
@@ -136,4 +138,33 @@ test("基準の短辺を指定すると、その大きさの画面と同じ範�
   });
   expect(video(0)!.zoom).toBeCloseTo(reference(0)!.zoom + Math.log2(3), 9);
   expect(video(0.5)!.center.lng).toBeCloseTo(reference(0.5)!.center.lng, 9);
+});
+
+const zoomWithZones = (entries: TimelineEntry[], hiddenZones: HomeZone[]) => {
+  const route = hideRouteZones(buildRoute(entries), hiddenZones);
+  const camera = planCameraPath(route, planPlayback(route), {
+    hiddenZones,
+    isSteady: true,
+    viewport: VIEWPORT,
+    zoomOffset: 0,
+  });
+  return camera(0.5)!.zoom;
+};
+
+const NEAR = { lat: 35.661, lng: 139.701 };
+const strolls = Array.from({ length: 20 }, (_, day) => [
+  move(day, 6, HOME, NEAR),
+  move(day, 7, NEAR, HOME),
+  move(day, 9, HOME, NEAR),
+  move(day, 10, NEAR, HOME),
+]).flat();
+
+test("隠した範囲の中にいる時間が長くても、地上の倍率は見えている移動から決める", () => {
+  const zoom = zoomWithZones([...strolls, ...commute(20)], [{ center: HOME, radiusMeters: 1000 }]);
+  expect(zoom).toBeLessThan(17);
+});
+
+test("移動がすべて隠した範囲の中にあるときは、その範囲が画面に収まる倍率にする", () => {
+  expect(zoomWithZones(strolls, [{ center: HOME, radiusMeters: 5000 }])).toBe(12);
+  expect(zoomWithZones(strolls, [{ center: HOME, radiusMeters: 10_000 }])).toBe(11);
 });

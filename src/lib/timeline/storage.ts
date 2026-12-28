@@ -19,7 +19,7 @@ const ENTRY_STORES = {
 const RANGED_STORES = [...Object.values(ENTRY_STORES), "records"];
 const ALL_STORES = [...RANGED_STORES, "days", "meta"];
 
-const DATASET_VERSION = 10;
+const DATASET_VERSION = 11;
 const HOME_ZONES_SINCE_VERSION = 9;
 
 const SAVE_BATCH_SIZE = 5000;
@@ -274,8 +274,11 @@ export const migrateStoredDataset = async () => {
     records,
   };
   const prepared = prepareDataset(parsed, (await loadAreaLocator()) ?? undefined);
-  const keepsHomeZones = meta.homeZones && (meta.version ?? 0) >= HOME_ZONES_SINCE_VERSION;
-  await saveDataset(keepsHomeZones ? { ...prepared, homeZones: meta.homeZones ?? [] } : prepared);
+  const kept = (meta.version ?? 0) >= HOME_ZONES_SINCE_VERSION ? (meta.homeZones ?? []) : [];
+  const added = prepared.homeZones.filter(
+    ({ radiusMeters }) => !kept.some((zone) => zone.radiusMeters === radiusMeters),
+  );
+  await saveDataset({ ...prepared, homeZones: [...kept, ...added] });
 };
 
 export const loadStoredSource = async (migrate: () => Promise<void>) => {

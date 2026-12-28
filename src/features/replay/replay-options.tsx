@@ -3,18 +3,34 @@ import type { ReactNode } from "react";
 import { Card, Switch, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 
 import { setSearchParams, useSearchParams } from "#/lib/router";
+import { DEFAULT_HOME_ZONE_RADIUS, HOME_ZONE_RADII } from "#/lib/timeline/home-zone";
 
 const ZOOMS = [
   { id: "wide", label: "広め", offset: 0 },
   { id: "close", label: "近め", offset: 1 },
 ];
 
+const BLUR_OFF_ID = "off";
+const BLURS = [
+  { id: BLUR_OFF_ID, label: "オフ", meters: undefined },
+  ...HOME_ZONE_RADII.map((meters) => ({
+    id: String(meters / 1000),
+    label: `${meters / 1000}km`,
+    meters,
+  })),
+];
+const DEFAULT_BLUR_ID = String(DEFAULT_HOME_ZONE_RADIUS / 1000);
+
 export const useReplayOptions = () => {
   const params = useSearchParams();
   const zoom = ZOOMS.find(({ id }) => id === params.get("zoom")) ?? ZOOMS[0]!;
+  const blur =
+    BLURS.find(({ id }) => id === params.get("blur")) ??
+    BLURS.find(({ id }) => id === DEFAULT_BLUR_ID);
   return {
     follow: params.get("follow") !== "off",
-    isHomeBlurred: params.get("blur") !== "off",
+    homeBlurId: blur?.id ?? DEFAULT_BLUR_ID,
+    homeRadiusMeters: blur?.meters,
     isPlaceShifted: params.get("shift") === "on",
     isSteady: params.get("steady") !== "off",
     showsCard: params.get("card") !== "off",
@@ -59,7 +75,7 @@ const OptionSwitch = ({
 type ReplayOptionsProps = { canBlurHome: boolean; canShiftPlaces: boolean };
 
 export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProps) => {
-  const { follow, isHomeBlurred, isPlaceShifted, isSteady, showsCard, showsTime, zoomId } =
+  const { follow, homeBlurId, isPlaceShifted, isSteady, showsCard, showsTime, zoomId } =
     useReplayOptions();
   return (
     <Card>
@@ -73,12 +89,11 @@ export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProp
         <OptionSwitch param="steady" isSelected={isSteady}>
           地図の揺れを抑える
         </OptionSwitch>
-        <OptionSwitch
-          param="blur"
-          isDisabled={!canBlurHome}
-          isSelected={isHomeBlurred && canBlurHome}
-        >
-          自宅付近をぼかす
+        <OptionSwitch param="card" isSelected={showsCard}>
+          日付と移動手段を表示
+        </OptionSwitch>
+        <OptionSwitch param="time" isDisabled={!showsCard} isSelected={showsTime && showsCard}>
+          時刻を表示
         </OptionSwitch>
         <OptionSwitch
           param="shift"
@@ -88,12 +103,30 @@ export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProp
         >
           よく滞在する場所をずらす
         </OptionSwitch>
-        <OptionSwitch param="card" isSelected={showsCard}>
-          日付と移動手段を表示
-        </OptionSwitch>
-        <OptionSwitch param="time" isDisabled={!showsCard} isSelected={showsTime && showsCard}>
-          時刻を表示
-        </OptionSwitch>
+        <div className="flex items-center gap-3">
+          <span aria-hidden className="font-medium">
+            自宅付近をぼかす
+          </span>
+          <ToggleButtonGroup
+            aria-label="自宅付近をぼかす"
+            size="sm"
+            selectionMode="single"
+            disallowEmptySelection
+            isDisabled={!canBlurHome}
+            selectedKeys={new Set([canBlurHome ? homeBlurId : BLUR_OFF_ID])}
+            onSelectionChange={(keys) => {
+              const [next = DEFAULT_BLUR_ID] = [...keys].map(String);
+              setSearchParams({ blur: next === DEFAULT_BLUR_ID ? undefined : next });
+            }}
+          >
+            {BLURS.map(({ id, label }, index) => (
+              <ToggleButton key={id} id={id} className="tabular-nums">
+                {index > 0 && <ToggleButtonGroup.Separator />}
+                {label}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        </div>
         <div className="flex items-center gap-3">
           <span aria-hidden className="font-medium">
             表示範囲

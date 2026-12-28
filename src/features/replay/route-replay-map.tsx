@@ -222,11 +222,12 @@ export const RouteReplayMap = ({
   const cameraPath = useMemo(
     () =>
       planCameraPath(route, playback, {
+        hiddenZones,
         isSteady,
         viewport: { height, width },
         zoomOffset,
       }),
-    [route, playback, isSteady, zoomOffset, width, height],
+    [route, playback, hiddenZones, isSteady, zoomOffset, width, height],
   );
 
   useEffect(() => {
