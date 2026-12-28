@@ -1,3 +1,4 @@
+import { loadAreaLocator } from "#/lib/area/load";
 import { rangeBounds, toDateKey } from "#/lib/date";
 import { prepareDataset } from "#/lib/timeline/dataset";
 import { parseRecords } from "#/lib/timeline/parse";
@@ -17,7 +18,7 @@ const ENTRY_STORES = {
 const RANGED_STORES = [...Object.values(ENTRY_STORES), "records"];
 const ALL_STORES = [...RANGED_STORES, "days", "meta"];
 
-const DATASET_VERSION = 7;
+const DATASET_VERSION = 8;
 
 const SAVE_BATCH_SIZE = 5000;
 
@@ -265,7 +266,7 @@ export const migrateStoredDataset = async () => {
           ).toSorted(byStart),
     records,
   };
-  await saveDataset(prepareDataset(parsed));
+  await saveDataset(prepareDataset(parsed, (await loadAreaLocator()) ?? undefined));
 };
 
 export const loadStoredSource = async (migrate: () => Promise<void>) => {

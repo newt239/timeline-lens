@@ -63,6 +63,7 @@ const VISIT_COLORS: Record<SemanticType, string> = {
 const VISIT_CELL_PX = 18;
 const VIEW_PADDING = 0.5;
 const HIT_PX = 8;
+const COARSE_HIT_PX = 16;
 const TILE_SIZE = 256;
 
 const PATH_OPTIONS = { color: "#343a40", interactive: false, opacity: 0.55, weight: 2.5 };
@@ -103,6 +104,8 @@ const activityOptions = (group: string) => {
 const stayRadius = (stayMs: number) => Math.min(13, 6 + Math.sqrt(stayMs / 3_600_000) * 2);
 
 type MapView = { zoom: number; lines: GridView; visits: GridView };
+
+const hitPx = () => (window.matchMedia("(pointer: coarse)").matches ? COARSE_HIT_PX : HIT_PX);
 
 const viewBoundsOf = (map: LeafletMap, padding: number) => {
   const bounds = map.getBounds();
@@ -213,13 +216,13 @@ const ThinnedLayers = ({ entries, showVisits, showActivities, showPaths }: Props
       const visit = visitClusters.find(
         (cluster) =>
           Math.hypot(cluster.x - x, cluster.y - y) * scale <=
-          stayRadius(cluster.weight) + HIT_PX / 2,
+          stayRadius(cluster.weight) + hitPx() / 2,
       );
       if (visit) {
         setSelection({ cluster: visit, kind: "visit", position: visit.point });
         return;
       }
-      const edge = nearestEdge(activityEdges, x, y, HIT_PX / scale);
+      const edge = nearestEdge(activityEdges, x, y, hitPx() / scale);
       setSelection(
         edge && {
           edge,
@@ -278,7 +281,7 @@ const ThinnedLayers = ({ entries, showVisits, showActivities, showPaths }: Props
 
 export const TimelineMap = (props: Props) => {
   const { entries, isDetailed, showActivities } = props;
-  const renderer = useMemo(() => canvas({ tolerance: 8 }), []);
+  const renderer = useMemo(() => canvas({ tolerance: hitPx() }), []);
 
   const bounds = useMemo(() => {
     let minLat = 90;
