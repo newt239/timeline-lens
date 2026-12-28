@@ -1,8 +1,11 @@
 import { expect, test } from "vite-plus/test";
 
+import areaSource from "#/lib/area/japan-areas.json";
+import { createAreaLocator } from "#/lib/area/locate";
 import { haversineMeters } from "#/lib/geo";
 import { correctEntries } from "#/lib/timeline/correct";
 
+import type { AreaSource } from "#/lib/area/locate";
 import type { LatLng } from "#/lib/geo";
 import type { Activity, TimelineEntry, TrackPath, Visit } from "#/lib/timeline/types";
 
@@ -349,4 +352,38 @@ test("乗り継ぎの駅が前後の位置から届く範囲にあれば動か�
   ];
 
   expect(activitiesOf(correctEntries(entries))).toStrictEqual(activitiesOf(entries));
+});
+
+const MIYANOURA = { lat: 30.4301, lng: 130.5689 };
+const ANBO = { lat: 30.3178, lng: 130.658 };
+const NISHINOOMOTE = { lat: 30.7253, lng: 130.9932 };
+
+const locateOnIslands = createAreaLocator(areaSource as AreaSource);
+
+test("海の上を20km以上進んだ車の移動をフェリーに直す", () => {
+  const entries: TimelineEntry[] = [
+    activity(0, 53 * MINUTE, ANBO, NISHINOOMOTE, "IN_PASSENGER_VEHICLE"),
+    path([
+      [15 * MINUTE, between(ANBO, NISHINOOMOTE, 0.3)],
+      [30 * MINUTE, between(ANBO, NISHINOOMOTE, 0.6)],
+    ]),
+  ];
+  expect(activitiesOf(correctEntries(entries, locateOnIslands))[0]?.activityType).toBe("IN_FERRY");
+  expect(activitiesOf(correctEntries(entries))[0]?.activityType).toBe("IN_PASSENGER_VEHICLE");
+});
+
+test("陸の上を走った車の移動と、海上の記録がない移動は車のままにする", () => {
+  const onLand = correctEntries(
+    [
+      activity(0, 31 * MINUTE, MIYANOURA, ANBO, "IN_PASSENGER_VEHICLE"),
+      path([[15 * MINUTE, { lat: 30.3756, lng: 130.668 }]]),
+    ],
+    locateOnIslands,
+  );
+  const withoutFix = correctEntries(
+    [activity(0, 53 * MINUTE, ANBO, NISHINOOMOTE, "IN_PASSENGER_VEHICLE")],
+    locateOnIslands,
+  );
+  expect(activitiesOf(onLand)[0]?.activityType).toBe("IN_PASSENGER_VEHICLE");
+  expect(activitiesOf(withoutFix)[0]?.activityType).toBe("IN_PASSENGER_VEHICLE");
 });

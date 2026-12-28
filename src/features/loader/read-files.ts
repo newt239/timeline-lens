@@ -1,3 +1,4 @@
+import { loadAreaLocator } from "#/lib/area/load";
 import { prepareDataset } from "#/lib/timeline/dataset";
 import { createTimelineExtractor, dedupeEntries } from "#/lib/timeline/parse";
 import { saveDataset } from "#/lib/timeline/storage";
@@ -115,7 +116,7 @@ export const importTimelineFiles = async (
   if (entryCount === 0) {
     return { entryCount };
   }
-  const prepared = prepareDataset(parsed);
+  const prepared = prepareDataset(parsed, (await loadAreaLocator()) ?? undefined);
   const reportSave = (ratio: number) => {
     onProgress({ fileCount: files.length, fileIndex: files.length - 1, phase: "save", ratio });
   };

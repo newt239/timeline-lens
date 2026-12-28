@@ -1,6 +1,7 @@
 import { haversineMeters } from "#/lib/geo";
 import { activityTrack, buildTrack, firstIndexAtOrAbove } from "#/lib/timeline/route";
 
+import type { AreaLocator } from "#/lib/area/locate";
 import type { LatLng } from "#/lib/geo";
 import type { Track } from "#/lib/timeline/route";
 import type { Activity, TimelineEntry, TrackPath, Visit } from "#/lib/timeline/types";
@@ -51,6 +52,18 @@ const DEFAULT_RULE: SpeedRule = { base: 130, cap: 330 };
 const RAIL_TYPES = new Set(["IN_SUBWAY", "IN_TRAIN", "IN_TRAM"]);
 
 const VEHICLE_TYPE = "IN_VEHICLE";
+
+const ROAD_TYPES = new Set([
+  "IN_BUS",
+  "IN_PASSENGER_VEHICLE",
+  "IN_TAXI",
+  VEHICLE_TYPE,
+  "MOTORCYCLING",
+]);
+
+const FERRY_TYPE = "IN_FERRY";
+const SEA_STEP_METERS = 1000;
+const MIN_SEA_RUN_METERS = 20_000;
 
 const ruleOf = (activityType: string) => SPEED_RULES[activityType] ?? DEFAULT_RULE;
 
@@ -217,6 +230,61 @@ const relabelImpossibleWalk = (activity: Activity): Activity => {
   return direct > SLACK_METERS + rule.cap * KMH * durationOf(activity.start, activity.end)
     ? { ...activity, activityType: VEHICLE_TYPE }
     : activity;
+};
+
+const trackLength = (points: LatLng[]) =>
+  points.slice(1).reduce((sum, point, index) => sum + haversineMeters(points[index]!, point), 0);
+
+const hasSeaCrossing = (points: LatLng[], locate: AreaLocator) => {
+  let run = 0;
+  let hasFixAtSea = false;
+  let previous = points[0]!;
+  for (const point of points.slice(1)) {
+    const length = haversineMeters(previous, point);
+    const steps = Math.max(1, Math.ceil(length / SEA_STEP_METERS));
+    for (let step = 1; step <= steps; step += 1) {
+      const ratio = step / steps;
+      const sample =
+        step === steps
+          ? point
+          : {
+              lat: previous.lat + (point.lat - previous.lat) * ratio,
+              lng: previous.lng + (point.lng - previous.lng) * ratio,
+            };
+      if (locate(sample)) {
+        run = 0;
+        hasFixAtSea = false;
+      } else {
+        run += length / steps;
+        hasFixAtSea ||= step === steps;
+        if (hasFixAtSea && run >= MIN_SEA_RUN_METERS) {
+          return true;
+        }
+      }
+    }
+    previous = point;
+  }
+  return false;
+};
+
+const relabelSeaCrossing = (
+  activity: Activity,
+  track: Track,
+  locate: AreaLocator | undefined,
+): Activity => {
+  if (!locate || !ROAD_TYPES.has(activity.activityType)) {
+    return activity;
+  }
+  const { points } = activityTrack(activity, track);
+  if (
+    trackLength(points) < MIN_SEA_RUN_METERS ||
+    !locate(activity.from) ||
+    !locate(activity.to) ||
+    !hasSeaCrossing(points, locate)
+  ) {
+    return activity;
+  }
+  return { ...activity, activityType: FERRY_TYPE };
 };
 
 const activityContext = (activity: Activity): Context => {
@@ -441,10 +509,7 @@ const correctActivityPath = (activity: Activity) => {
     : { ...activity, path: path.map((fix) => fix.point) };
 };
 
-const trackLength = (points: LatLng[]) =>
-  points.slice(1).reduce((sum, point, index) => sum + haversineMeters(points[index]!, point), 0);
-
-export const correctEntries = (entries: TimelineEntry[]): TimelineEntry[] => {
+export const correctEntries = (entries: TimelineEntry[], locate?: AreaLocator): TimelineEntry[] => {
   const visits = entries
     .filter((entry) => entry.kind === "visit")
     .toSorted((a, b) => a.start - b.start);
@@ -458,7 +523,8 @@ export const correctEntries = (entries: TimelineEntry[]): TimelineEntry[] => {
     correctEndpoints(activity, neighbors.get(activity) ?? { after: undefined, before: undefined }),
   );
   const activities = joinActivities(correctJunctions(anchored, rawTrack), rawTrack).map(
-    (activity) => correctActivityPath(relabelImpossibleWalk(activity)),
+    (activity) =>
+      correctActivityPath(relabelSeaCrossing(relabelImpossibleWalk(activity), rawTrack, locate)),
   );
   const contextAt = createContextLookup(activities, visits);
 

@@ -8,7 +8,7 @@ import type { TimelineEntry } from "#/lib/timeline/types";
 
 import type { LatLngTuple } from "leaflet";
 
-const GAPS_PANE = { zIndex: 405 };
+const GAPS_PANE = { pointerEvents: "none", zIndex: 405 } as const;
 
 const GAP_OPTIONS = {
   color: "#495057",
