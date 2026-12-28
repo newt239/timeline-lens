@@ -120,7 +120,10 @@ test("移動が大きいルートほどズームを引き、再生中の倍率�
     activity(0, 60_000, [139, 139.001], "WALKING"),
     activity(60_000, 120_000, [139.001, 139.3], "IN_TRAIN"),
   ]);
-  const mixed = planCameraPath(mixedRoute, planPlayback(mixedRoute), square(600));
+  const mixed = planCameraPath(mixedRoute, planPlayback(mixedRoute), {
+    ...square(600),
+    isSteady: false,
+  });
   const zooms = Array.from({ length: 301 }, (_, index) => mixed(index / 300)?.zoom ?? 0);
   expect(new Set(zooms).size).toBe(1);
   expect(Number.isInteger(zooms[0])).toBe(true);
@@ -212,6 +215,21 @@ test("長距離の飛行機は3秒で再生し、前後の移動の速さは変�
   const { durationMs, segmentStarts } = planPlayback(buildRoute([train, flight]));
   expect(durationMs).toBeCloseTo(trainMs + 3000, 3);
   expect((segmentStarts[1] ?? 0) * durationMs).toBeCloseTo(trainMs, 3);
+});
+
+test("距離の短い飛行機ほど短い時間で再生し、長距離の半分より短くはしない", () => {
+  const HOUR = 3_600_000;
+  const train = activity(0, 2 * HOUR, [135, 139.2], "IN_TRAIN");
+  const trainMs = planPlayback(buildRoute([train])).durationMs;
+  const flightMs = (lng: number, speed = 1) =>
+    planPlayback(buildRoute([train, activity(2 * HOUR, 4 * HOUR, [139.2, lng], "FLYING")]), speed)
+      .durationMs -
+    trainMs / speed;
+  expect(flightMs(137)).toBeCloseTo(1500, 3);
+  expect(flightMs(137, 4)).toBeCloseTo(1250, 3);
+  expect(flightMs(130)).toBeGreaterThan(1500);
+  expect(flightMs(130)).toBeLessThan(3000);
+  expect(flightMs(100)).toBeCloseTo(3000, 3);
 });
 
 test("再生速度を上げると地上の倍率を引き、飛行機の移動には2.5秒以上かける", () => {

@@ -119,3 +119,21 @@ test("表示範囲を広めにすると地上の倍率を1段階引く", () => {
   const zoomOf = (zoomOffset: number) => replay(entries, true, zoomOffset).frames[0]!.camera.zoom;
   expect(zoomOf(-1)).toBe(zoomOf(0) - 1);
 });
+
+test("基準の短辺を指定すると、その大きさの画面と同じ範囲を映す倍率にする", () => {
+  const entries = Array.from({ length: 5 }, (_, day) => commute(day)).flat();
+  const route = buildRoute(entries);
+  const playback = planPlayback(route);
+  const options = { isSteady: true, zoomOffset: 0 };
+  const reference = planCameraPath(route, playback, {
+    ...options,
+    viewport: { height: 360, width: 360 },
+  });
+  const video = planCameraPath(route, playback, {
+    ...options,
+    referenceShortSidePx: 360,
+    viewport: { height: 1080, width: 1080 },
+  });
+  expect(video(0)!.zoom).toBeCloseTo(reference(0)!.zoom + Math.log2(3), 9);
+  expect(video(0.5)!.center.lng).toBeCloseTo(reference(0.5)!.center.lng, 9);
+});

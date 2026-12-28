@@ -252,12 +252,18 @@ const LONG_FLIGHT_METERS = 2_000_000;
 const MAX_FLIGHT_MS = 3000;
 const MIN_FLIGHT_MS = 2500;
 const FLIGHT_RAMP_MS = 1000;
+const MIN_FLIGHT_PACE = 0.5;
 
 export const isFlight = (segment: RouteSegment) => segment.activityType === "FLYING";
 
 export const isLongFlight = (segment: RouteSegment) =>
   isFlight(segment) &&
   (segment.distances.at(-1) ?? 0) - (segment.distances[0] ?? 0) >= LONG_FLIGHT_METERS;
+
+const flightPace = ({ distances }: RouteSegment) => {
+  const meters = (distances.at(-1) ?? 0) - (distances[0] ?? 0);
+  return Math.min(1, Math.max(MIN_FLIGHT_PACE, Math.sqrt(meters / LONG_FLIGHT_METERS)));
+};
 
 const easeFlight = (elapsed: number, duration: number) => {
   const ramp = Math.min(FLIGHT_RAMP_MS, duration / 2);
@@ -291,14 +297,18 @@ export const planPlayback = (route: Route, speed = 1): Playback => {
   const plans = route.segments.map((segment) => {
     const elapsed = elapsedTimes(segment);
     const ms = elapsed.at(-1) ?? 0;
-    const scale = isFlight(segment) ? Math.min(1, MAX_FLIGHT_MS / Math.max(1, ms)) : 1;
+    const scale = isFlight(segment)
+      ? Math.min(1, (MAX_FLIGHT_MS * flightPace(segment)) / Math.max(1, ms))
+      : 1;
     return { elapsed, ms, scale, segment };
   });
   const plannedMs = plans.reduce((sum, { ms, scale }) => sum + ms * scale, 0);
   const stretch = Math.max(1, MIN_PLAYBACK_MS / Math.max(1, plannedMs));
   for (const { elapsed, ms, scale: baseScale, segment } of plans) {
     const unhurried = baseScale * stretch;
-    const floor = isFlight(segment) ? Math.min(unhurried, MIN_FLIGHT_MS / Math.max(1, ms)) : 0;
+    const floor = isFlight(segment)
+      ? Math.min(unhurried, (MIN_FLIGHT_MS * flightPace(segment)) / Math.max(1, ms))
+      : 0;
     const scale = Math.max(unhurried / speed, floor);
     const start = durationMs;
     for (const at of elapsed) {
