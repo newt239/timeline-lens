@@ -43,6 +43,7 @@ const FPS = 60;
 const END_HOLD_SECONDS = 1;
 const OVERVIEW_SECONDS = 1;
 const OVERVIEW_HOLD_SECONDS = 1;
+const CAMERA_REFERENCE_SHORT_SIDE_PX = 360;
 const TILE_SIZE = 256;
 const MAX_TILES = 3000;
 const BACKDROP_LEVELS = 3;
@@ -444,7 +445,12 @@ export const recordReplayVideo = async ({
   }
 
   const { frames, keys } = assignTileZooms(
-    planFrames(route, playback, { isSteady, viewport: size, zoomOffset }),
+    planFrames(route, playback, {
+      isSteady,
+      referenceShortSidePx: CAMERA_REFERENCE_SHORT_SIDE_PX,
+      viewport: size,
+      zoomOffset,
+    }),
     size,
   );
   const tiles = await loadTiles(keys, (ratio) => {

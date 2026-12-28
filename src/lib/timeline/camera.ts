@@ -10,7 +10,12 @@ export type Camera = { center: LatLng; zoom: number };
 
 export type Viewport = { width: number; height: number };
 
-export type CameraOptions = { isSteady: boolean; viewport: Viewport; zoomOffset: number };
+export type CameraOptions = {
+  isSteady: boolean;
+  viewport: Viewport;
+  zoomOffset: number;
+  referenceShortSidePx?: number;
+};
 
 export type CameraPath = (progress: number) => Camera | undefined;
 
@@ -91,11 +96,19 @@ type FlightZoom = { start: number; end: number; enter: number; cruise: number; e
 export const planCameraPath = (
   route: Route,
   { durationMs: playbackMs, pace, segmentStarts }: Playback,
-  { isSteady, viewport, zoomOffset }: CameraOptions,
+  { isSteady, viewport: actualViewport, zoomOffset, referenceShortSidePx }: CameraOptions,
 ): CameraPath => {
   if (route.segments.length === 0) {
     return () => {};
   }
+  const shortSidePx = Math.min(actualViewport.width, actualViewport.height);
+  const density =
+    referenceShortSidePx !== undefined && shortSidePx > 0 ? shortSidePx / referenceShortSidePx : 1;
+  const densityZoom = Math.log2(density);
+  const viewport = {
+    height: actualViewport.height / density,
+    width: actualViewport.width / density,
+  };
   const viewportPx = Math.min(viewport.width, viewport.height);
   const frameCount = Math.max(1, Math.round((playbackMs / 1000) * FRAMES_PER_SECOND));
   const sampleCount = Math.min(MAX_SAMPLES, frameCount);
@@ -168,7 +181,7 @@ export const planCameraPath = (
     return (
       position && {
         center: fromWorld(holdArea(areas, reach, toWorld(position.point))),
-        zoom: zoomAt(progress),
+        zoom: zoomAt(progress) + densityZoom,
       }
     );
   };
