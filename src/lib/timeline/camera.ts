@@ -90,8 +90,7 @@ type FlightZoom = { start: number; end: number; enter: number; cruise: number; e
 
 export const planCameraPath = (
   route: Route,
-  { pace, segmentStarts }: Playback,
-  playbackMs: number,
+  { durationMs: playbackMs, pace, segmentStarts }: Playback,
   { isSteady, viewport, zoomOffset }: CameraOptions,
 ): CameraPath => {
   if (route.segments.length === 0) {

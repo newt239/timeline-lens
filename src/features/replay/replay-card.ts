@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import type { ReactElement } from "react";
 import { flushSync } from "react-dom";
 
 import { createRoot } from "react-dom/client";
@@ -54,18 +55,18 @@ const readTheme = (): Theme => {
   return theme;
 };
 
-const readIcon = (type: string) => {
+export const readIconPath = (icon: ReactElement) => {
   const container = document.createElement("div");
   const root = createRoot(container);
   flushSync(() => {
-    root.render(createElement(ActivityIcon, { type }));
+    root.render(icon);
   });
-  const icon = new Path2D();
+  const outline = new Path2D();
   for (const path of container.querySelectorAll("path")) {
-    icon.addPath(new Path2D(path.getAttribute("d") ?? ""));
+    outline.addPath(new Path2D(path.getAttribute("d") ?? ""));
   }
   root.unmount();
-  return icon;
+  return outline;
 };
 
 const baselineOf = (context: CanvasRenderingContext2D, top: number, lineHeight: number) => {
@@ -81,7 +82,12 @@ const widest = (context: CanvasRenderingContext2D, texts: string[]) =>
 
 export const createReplayCard = (activityTypes: string[], showsTime: boolean) => {
   const { background, fontFamily, foreground, muted, radius } = readTheme();
-  const icons = new Map([...new Set(activityTypes)].map((type) => [type, readIcon(type)]));
+  const icons = new Map(
+    [...new Set(activityTypes)].map((type) => [
+      type,
+      readIconPath(createElement(ActivityIcon, { type })),
+    ]),
+  );
   const titleFont = `bold ${TITLE.size}px ${fontFamily}`;
   const detailFont = `bold ${DETAIL.size}px ${fontFamily}`;
   const labels = [...icons.keys()].map(activityLabel);

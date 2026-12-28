@@ -1,14 +1,18 @@
-import { createReplayCard } from "#/features/replay/replay-card";
+import { createElement } from "react";
+
+import { HouseIcon } from "@phosphor-icons/react";
+
+import { createReplayCard, readIconPath } from "#/features/replay/replay-card";
 import { toWorld } from "#/lib/geo";
 import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath, planOverview } from "#/lib/timeline/camera";
 import { activityColor } from "#/lib/timeline/labels";
-import { drawnPoints, planPlayback, positionAt } from "#/lib/timeline/route";
+import { drawnPoints, positionAt } from "#/lib/timeline/route";
 
 import type { LatLng, WorldPoint } from "#/lib/geo";
 import type { Camera, CameraOptions } from "#/lib/timeline/camera";
 import type { HomeZone } from "#/lib/timeline/home-zone";
-import type { Route, RoutePosition } from "#/lib/timeline/route";
+import type { Playback, Route, RoutePosition } from "#/lib/timeline/route";
 
 export type VideoProgress = { phase: "tiles" | "record"; ratio: number };
 
@@ -28,7 +32,7 @@ type VideoOptions = {
   isSteady: boolean;
   zoomOffset: number;
   isThinned: boolean;
-  playbackMs: number;
+  playback: Playback;
   aspect: VideoAspect;
   hiddenZones: HomeZone[];
   showsTime: boolean;
@@ -58,6 +62,9 @@ const projectZones = (zones: HomeZone[]): ProjectedZone[] =>
     ...toWorld(center),
     radius: radiusMeters / (EQUATOR_METERS * Math.cos((center.lat * Math.PI) / 180)),
   }));
+
+const HIDDEN_ZONE_ICON_RATIO = 0.55;
+const ICON_VIEW_BOX = 256;
 
 const ATTRIBUTION_INSET = 12;
 const ATTRIBUTION_HEIGHT = 24;
@@ -114,10 +121,9 @@ const toScreen = (size: Size, view: View, x: number, y: number) => ({
   y: size.height / 2 + (y - view.centerY) * view.scale,
 });
 
-const planFrames = (route: Route, playbackMs: number, options: CameraOptions) => {
-  const playback = planPlayback(route);
-  const cameraPath = planCameraPath(route, playback, playbackMs, options);
-  const moving = Math.max(2, Math.round((playbackMs / 1000) * FPS) + 1);
+const planFrames = (route: Route, playback: Playback, options: CameraOptions) => {
+  const cameraPath = planCameraPath(route, playback, options);
+  const moving = Math.max(2, Math.round((playback.durationMs / 1000) * FPS) + 1);
   const frames: Omit<Frame, "tileZoom">[] = [];
   for (let index = 0; index < moving; index += 1) {
     const progress = index / (moving - 1);
@@ -140,7 +146,7 @@ const planFrames = (route: Route, playbackMs: number, options: CameraOptions) =>
   for (let index = 1; index <= ending; index += 1) {
     const ratio = (index / FPS - END_HOLD_SECONDS) / OVERVIEW_SECONDS;
     frames.push({
-      activeZone: undefined,
+      activeZone: last.activeZone,
       camera: overview(Math.min(1, Math.max(0, ratio))),
       position: last.position,
     });
@@ -268,10 +274,10 @@ const tracePath = (
   size: Size,
   view: View,
   segment: ProjectedSegment,
-  count: number,
+  limit: number,
   tip?: WorldPoint,
 ) => {
-  context.beginPath();
+  const count = Math.min(limit, segment.xs.length);
   let lastX = Number.NaN;
   let lastY = Number.NaN;
   for (let index = 0; index < count; index += 1) {
@@ -301,6 +307,7 @@ const drawFrame = (
   segments: ProjectedSegment[],
   strokes: ProjectedSegment[][],
   zones: ProjectedZone[],
+  zoneIcon: Path2D,
   frame: Frame,
   tiles: Map<string, HTMLImageElement>,
   drawCard: ReturnType<typeof createReplayCard>,
@@ -315,22 +322,13 @@ const drawFrame = (
 
   context.lineCap = "round";
   context.lineJoin = "round";
-  context.globalAlpha = 0.3;
-  context.lineWidth = 4;
-  for (const stroke of strokes.flat()) {
-    context.strokeStyle = stroke.color;
-    tracePath(context, size, view, stroke, stroke.xs.length);
-    context.stroke();
-  }
-  context.globalAlpha = 1;
-
   const tip = toWorld(position.point);
   const current = activeZone === undefined ? segments[position.segmentIndex] : undefined;
   const traveled = [
     ...strokes.slice(0, position.segmentIndex).flat(),
     ...(current ? [current] : []),
   ];
-  for (const segment of traveled) {
+  const traceTraveled = (segment: ProjectedSegment) => {
     const isCurrent = segment === current;
     tracePath(
       context,
@@ -340,28 +338,42 @@ const drawFrame = (
       isCurrent ? position.pointIndex + 1 : segment.xs.length,
       isCurrent ? tip : undefined,
     );
-    context.globalAlpha = 0.9;
-    context.strokeStyle = "#ffffff";
-    context.lineWidth = 12;
-    context.stroke();
-    context.globalAlpha = 1;
-    context.strokeStyle = segment.color;
-    context.lineWidth = 7;
-    context.stroke();
+  };
+  context.beginPath();
+  for (const segment of traveled) {
+    traceTraveled(segment);
+  }
+  context.globalAlpha = 0.9;
+  context.strokeStyle = "#ffffff";
+  context.lineWidth = 12;
+  context.stroke();
+  context.globalAlpha = 1;
+  context.lineWidth = 7;
+  for (const [index, segment] of traveled.entries()) {
+    if (segment.color !== traveled[index - 1]?.color) {
+      context.beginPath();
+    }
+    traceTraveled(segment);
+    if (segment.color !== traveled[index + 1]?.color) {
+      context.strokeStyle = segment.color;
+      context.stroke();
+    }
   }
 
-  for (const [index, zone] of zones.entries()) {
-    const isActive = index === activeZone;
+  for (const zone of zones) {
     const { x, y } = toScreen(size, view, zone.x, zone.y);
+    const radius = zone.radius * view.scale;
     context.beginPath();
-    context.arc(x, y, zone.radius * view.scale, 0, Math.PI * 2);
-    context.fillStyle = isActive ? "rgba(25, 113, 194, 0.3)" : "rgba(134, 142, 150, 0.45)";
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fillStyle = "#212529";
     context.fill();
-    context.lineCap = "butt";
-    context.lineWidth = isActive ? 7 : 3;
-    context.strokeStyle = isActive ? "#1971c2" : "rgba(73, 80, 87, 0.7)";
-    context.stroke();
-    context.lineCap = "round";
+    const iconScale = (radius * HIDDEN_ZONE_ICON_RATIO * 2) / ICON_VIEW_BOX;
+    context.save();
+    context.translate(x - radius * HIDDEN_ZONE_ICON_RATIO, y - radius * HIDDEN_ZONE_ICON_RATIO);
+    context.scale(iconScale, iconScale);
+    context.fillStyle = "#ffffff";
+    context.fill(zoneIcon);
+    context.restore();
   }
 
   if (activeZone === undefined) {
@@ -407,7 +419,7 @@ export const recordReplayVideo = async ({
   isSteady,
   zoomOffset,
   isThinned,
-  playbackMs,
+  playback,
   aspect,
   hiddenZones,
   showsTime,
@@ -432,7 +444,7 @@ export const recordReplayVideo = async ({
   }
 
   const { frames, keys } = assignTileZooms(
-    planFrames(route, playbackMs, { isSteady, viewport: size, zoomOffset }),
+    planFrames(route, playback, { isSteady, viewport: size, zoomOffset }),
     size,
   );
   const tiles = await loadTiles(keys, (ratio) => {
@@ -463,12 +475,13 @@ export const recordReplayVideo = async ({
   const closestZoom = frames.reduce((zoom, { camera }) => Math.max(zoom, camera.zoom), 0);
   const strokes = projectStrokes(route, segments, isThinned ? closestZoom : undefined);
   const zones = projectZones(hiddenZones);
+  const zoneIcon = readIconPath(createElement(HouseIcon, { weight: "fill" }));
   document.body.append(canvas);
   try {
     await output.start();
     let yieldedAt = performance.now();
     for (const [index, frame] of frames.entries()) {
-      drawFrame(context, size, segments, strokes, zones, frame, tiles, drawCard);
+      drawFrame(context, size, segments, strokes, zones, zoneIcon, frame, tiles, drawCard);
       await source.add(index / FPS, 1 / FPS);
       if (performance.now() - yieldedAt > 50) {
         onProgress({ phase: "record", ratio: (index + 1) / frames.length });

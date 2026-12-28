@@ -27,7 +27,7 @@ import { downloadBlob } from "#/lib/download";
 import { setSearchParams, useSearchParams } from "#/lib/router";
 import { hideRouteZones } from "#/lib/timeline/home-zone";
 import { activityLabel } from "#/lib/timeline/labels";
-import { buildRoute, planPlayback, positionAt } from "#/lib/timeline/route";
+import { buildRoute, planPlayback, positionAt, progressAt } from "#/lib/timeline/route";
 
 import type { VideoAspect, VideoProgress } from "#/features/replay/replay-video";
 import type { HomeZone } from "#/lib/timeline/home-zone";
@@ -61,14 +61,14 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
     () => hideRouteZones(buildRoute(entries), hiddenZones),
     [entries, hiddenZones],
   );
-  const playback = useMemo(() => planPlayback(route), [route]);
   const params = useSearchParams();
   const speedParam = params.get("speed") ?? "1";
   const speedKey = SPEEDS.includes(speedParam) ? speedParam : "1";
   const speed = Number(speedKey);
   const aspectParam = params.get("aspect");
   const aspect = isAspect(aspectParam) ? aspectParam : "16:9";
-  const playbackMs = playback.durationMs / speed;
+  const playback = useMemo(() => planPlayback(route, speed), [route, speed]);
+  const playbackMs = playback.durationMs;
   const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [videoProgress, setVideoProgress] = useState<VideoProgress>();
@@ -85,7 +85,7 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
         isSteady,
         isThinned: !isDetailed,
         onProgress: setVideoProgress,
-        playbackMs,
+        playback,
         route,
         showsTime,
         zoomOffset,
@@ -152,7 +152,6 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
           playback={playback}
           position={position}
           progress={progress}
-          playbackMs={playbackMs}
           follow={follow}
           isPlaying={isPlaying}
           isSteady={isSteady}
@@ -233,6 +232,10 @@ export const ReplayPage = ({ entries, homeZones, isDetailed }: Props) => {
             aria-label={`再生速度 ×${speedKey}`}
             className="min-w-12 px-2 tabular-nums"
             onPress={() => {
+              if (progress > 0 && progress < 1) {
+                const next = planPlayback(route, Number(nextSpeed));
+                setProgress(progressAt(next.pace, playback.pace(progress)));
+              }
               setSearchParams({ speed: nextSpeed === "1" ? undefined : nextSpeed });
             }}
           >
