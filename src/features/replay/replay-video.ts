@@ -1,4 +1,8 @@
-import { createReplayCard } from "#/features/replay/replay-card";
+import { createElement } from "react";
+
+import { HouseIcon } from "@phosphor-icons/react";
+
+import { createReplayCard, readIconPath } from "#/features/replay/replay-card";
 import { toWorld } from "#/lib/geo";
 import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath, planOverview } from "#/lib/timeline/camera";
@@ -58,6 +62,9 @@ const projectZones = (zones: HomeZone[]): ProjectedZone[] =>
     ...toWorld(center),
     radius: radiusMeters / (EQUATOR_METERS * Math.cos((center.lat * Math.PI) / 180)),
   }));
+
+const HIDDEN_ZONE_ICON_RATIO = 0.55;
+const ICON_VIEW_BOX = 256;
 
 const ATTRIBUTION_INSET = 12;
 const ATTRIBUTION_HEIGHT = 24;
@@ -300,6 +307,7 @@ const drawFrame = (
   segments: ProjectedSegment[],
   strokes: ProjectedSegment[][],
   zones: ProjectedZone[],
+  zoneIcon: Path2D,
   frame: Frame,
   tiles: Map<string, HTMLImageElement>,
   drawCard: ReturnType<typeof createReplayCard>,
@@ -314,16 +322,6 @@ const drawFrame = (
 
   context.lineCap = "round";
   context.lineJoin = "round";
-  context.globalAlpha = 0.3;
-  context.lineWidth = 4;
-  for (const stroke of strokes.flat()) {
-    context.strokeStyle = stroke.color;
-    context.beginPath();
-    tracePath(context, size, view, stroke, stroke.xs.length);
-    context.stroke();
-  }
-  context.globalAlpha = 1;
-
   const tip = toWorld(position.point);
   const current = activeZone === undefined ? segments[position.segmentIndex] : undefined;
   const traveled = [
@@ -362,18 +360,20 @@ const drawFrame = (
     }
   }
 
-  for (const [index, zone] of zones.entries()) {
-    const isActive = index === activeZone;
+  for (const zone of zones) {
     const { x, y } = toScreen(size, view, zone.x, zone.y);
+    const radius = zone.radius * view.scale;
     context.beginPath();
-    context.arc(x, y, zone.radius * view.scale, 0, Math.PI * 2);
-    context.fillStyle = isActive ? "rgba(25, 113, 194, 0.3)" : "rgba(134, 142, 150, 0.45)";
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fillStyle = "#212529";
     context.fill();
-    context.lineCap = "butt";
-    context.lineWidth = isActive ? 7 : 3;
-    context.strokeStyle = isActive ? "#1971c2" : "rgba(73, 80, 87, 0.7)";
-    context.stroke();
-    context.lineCap = "round";
+    const iconScale = (radius * HIDDEN_ZONE_ICON_RATIO * 2) / ICON_VIEW_BOX;
+    context.save();
+    context.translate(x - radius * HIDDEN_ZONE_ICON_RATIO, y - radius * HIDDEN_ZONE_ICON_RATIO);
+    context.scale(iconScale, iconScale);
+    context.fillStyle = "#ffffff";
+    context.fill(zoneIcon);
+    context.restore();
   }
 
   if (activeZone === undefined) {
@@ -475,12 +475,13 @@ export const recordReplayVideo = async ({
   const closestZoom = frames.reduce((zoom, { camera }) => Math.max(zoom, camera.zoom), 0);
   const strokes = projectStrokes(route, segments, isThinned ? closestZoom : undefined);
   const zones = projectZones(hiddenZones);
+  const zoneIcon = readIconPath(createElement(HouseIcon, { weight: "fill" }));
   document.body.append(canvas);
   try {
     await output.start();
     let yieldedAt = performance.now();
     for (const [index, frame] of frames.entries()) {
-      drawFrame(context, size, segments, strokes, zones, frame, tiles, drawCard);
+      drawFrame(context, size, segments, strokes, zones, zoneIcon, frame, tiles, drawCard);
       await source.add(index / FPS, 1 / FPS);
       if (performance.now() - yieldedAt > 50) {
         onProgress({ phase: "record", ratio: (index + 1) / frames.length });

@@ -17,19 +17,6 @@ type Props = {
 
 const toTuple = ({ lat, lng }: LatLng): LatLngTuple => [lat, lng];
 
-export const groupRuns = (runs: LatLng[][][], colors: string[], start: number, end: number) => {
-  const groups = new Map<string, LatLngTuple[][]>();
-  for (let index = start; index < end; index += 1) {
-    const color = colors[index] ?? "";
-    const lines = groups.get(color) ?? [];
-    for (const run of runs[index] ?? []) {
-      lines.push(run.map(toTuple));
-    }
-    groups.set(color, lines);
-  }
-  return [...groups.entries()].map(([color, positions]) => ({ color, positions }));
-};
-
 export const groupRunsInOrder = (
   runs: LatLng[][][],
   colors: string[],

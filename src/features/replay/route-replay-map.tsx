@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 
+import { HouseIcon } from "@phosphor-icons/react";
 import { latLng } from "leaflet";
-import { Circle, CircleMarker, MapContainer, Pane, Polyline } from "react-leaflet";
+import { Circle, CircleMarker, MapContainer, Pane, Polyline, SVGOverlay } from "react-leaflet";
 
 import { BaseTileLayer } from "#/components/base-tile-layer";
 import { FitMapSize } from "#/components/fit-map-size";
 import { MapPanButtons } from "#/components/map-pan-buttons";
 import { TwoFingerPan } from "#/components/two-finger-pan";
 import { lazyCanvas } from "#/features/replay/lazy-canvas";
-import { groupRuns, TraveledBlock } from "#/features/replay/traveled-block";
+import { TraveledBlock } from "#/features/replay/traveled-block";
 import { routeCellSize, thinSequence } from "#/lib/thin";
 import { planCameraPath } from "#/lib/timeline/camera";
 import { activityColor } from "#/lib/timeline/labels";
@@ -19,7 +20,12 @@ import type { Camera } from "#/lib/timeline/camera";
 import type { HomeZone } from "#/lib/timeline/home-zone";
 import type { Playback, Route, RoutePosition } from "#/lib/timeline/route";
 
-import type { LatLng as LeafletLatLng, LatLngTuple, Map as LeafletMap } from "leaflet";
+import type {
+  LatLngBoundsExpression,
+  LatLng as LeafletLatLng,
+  LatLngTuple,
+  Map as LeafletMap,
+} from "leaflet";
 
 type Props = {
   route: Route;
@@ -57,7 +63,6 @@ const toTuple = ({ lat, lng }: LatLng): LatLngTuple => [lat, lng];
 
 const NOT_TRAVELED: LatLngTuple[] = [];
 
-const BACKGROUND_PANE = { zIndex: 400 };
 const CASING_PANE = { zIndex: 405 };
 const TRAVELED_PANE = { zIndex: 410 };
 const RECENT_PANE = { zIndex: 415 };
@@ -69,23 +74,26 @@ const BACKDROP_ZOOM = 3;
 const CURRENT_PANE = { zIndex: 420 };
 
 const HIDDEN_ZONE_PANE = { zIndex: 417 };
+const HIDDEN_ZONE_ICON_PANE = { zIndex: 418 };
 
 const HIDDEN_ZONE_OPTIONS = {
-  color: "#495057",
-  fillColor: "#868e96",
-  fillOpacity: 0.45,
+  fillColor: "#212529",
+  fillOpacity: 1,
   interactive: false,
-  opacity: 0.7,
-  weight: 2,
+  stroke: false,
 };
 
-const ACTIVE_ZONE_OPTIONS = {
-  ...HIDDEN_ZONE_OPTIONS,
-  color: "#1971c2",
-  fillColor: "#1971c2",
-  fillOpacity: 0.3,
-  opacity: 1,
-  weight: 5,
+const HIDDEN_ZONE_ICON_RATIO = 0.55;
+const METERS_PER_DEGREE = 111_320;
+const ICON_VIEW_BOX = { viewBox: "0 0 256 256" };
+
+const iconBounds = ({ center, radiusMeters }: HomeZone): LatLngBoundsExpression => {
+  const lat = (radiusMeters * HIDDEN_ZONE_ICON_RATIO) / METERS_PER_DEGREE;
+  const lng = lat / Math.cos((center.lat * Math.PI) / 180);
+  return [
+    [center.lat - lat, center.lng - lng],
+    [center.lat + lat, center.lng + lng],
+  ];
 };
 
 const CASING_OPTIONS = { color: "#ffffff", interactive: false, opacity: 0.9, weight: 9 };
@@ -111,13 +119,6 @@ const memoByColor = <T,>(create: (color: string) => T) => {
   };
 };
 
-const backgroundOptions = memoByColor((color) => ({
-  color,
-  interactive: false,
-  opacity: 0.3,
-  weight: 3,
-}));
-
 const traveledOptions = memoByColor(
   (color) =>
     ({
@@ -131,7 +132,6 @@ const traveledOptions = memoByColor(
 );
 
 const thinnedRenderers = () => ({
-  background: lazyCanvas("replay-background"),
   recent: lazyCanvas("replay-traveled-recent"),
   traveled: lazyCanvas("replay-traveled"),
 });
@@ -191,20 +191,16 @@ export const RouteReplayMap = ({
     [route],
   );
 
-  const background = useMemo(
+  const detailed = useMemo(
     () =>
       isThinned
-        ? groupRuns(runs ?? [], colors, 0, runs?.length ?? 0).map(({ color, positions }) => ({
-            color,
-            key: color,
-            positions,
-          }))
+        ? []
         : route.segments.map((segment, index) => ({
             color: colors[index] ?? "",
             key: String(index),
             positions: [drawnPoints(segment).map(toTuple)],
           })),
-    [route, isThinned, runs, colors],
+    [route, isThinned, colors],
   );
   const completedEnd = position ? segmentIndex : 0;
   const recentStart = completedEnd - (completedEnd % BLOCK_SEGMENTS);
@@ -212,10 +208,7 @@ export const RouteReplayMap = ({
     { length: recentStart / BLOCK_SEGMENTS },
     (_, block) => block * BLOCK_SEGMENTS,
   );
-  const completed = useMemo(
-    () => (isThinned ? [] : background.slice(0, completedEnd)),
-    [background, isThinned, completedEnd],
-  );
+  const completed = useMemo(() => detailed.slice(0, completedEnd), [detailed, completedEnd]);
   const current = route.segments[segmentIndex];
   const activeZone = position ? current?.hiddenZone : undefined;
   const currentPositions =
@@ -261,16 +254,6 @@ export const RouteReplayMap = ({
       <FitMapSize />
       <TwoFingerPan />
       {!isPlaying && <MapPanButtons placement="top-right" />}
-      <Pane name="replay-background" style={BACKGROUND_PANE}>
-        {background.map(({ color, key, positions }) => (
-          <Polyline
-            key={key}
-            positions={positions}
-            pathOptions={backgroundOptions(color)}
-            renderer={renderers?.background}
-          />
-        ))}
-      </Pane>
       <Pane name="replay-casing" style={CASING_PANE}>
         <Polyline positions={casing} pathOptions={CASING_OPTIONS} />
       </Pane>
@@ -305,13 +288,24 @@ export const RouteReplayMap = ({
         )}
       </Pane>
       <Pane name="replay-hidden-zones" style={HIDDEN_ZONE_PANE}>
-        {hiddenZones.map(({ center, radiusMeters }, index) => (
+        {hiddenZones.map(({ center, radiusMeters }) => (
           <Circle
             key={`${center.lat},${center.lng}`}
             center={toTuple(center)}
             radius={radiusMeters}
-            pathOptions={index === activeZone ? ACTIVE_ZONE_OPTIONS : HIDDEN_ZONE_OPTIONS}
+            pathOptions={HIDDEN_ZONE_OPTIONS}
           />
+        ))}
+      </Pane>
+      <Pane name="replay-hidden-zone-icons" style={HIDDEN_ZONE_ICON_PANE}>
+        {hiddenZones.map((zone) => (
+          <SVGOverlay
+            key={`${zone.center.lat},${zone.center.lng}`}
+            bounds={iconBounds(zone)}
+            attributes={ICON_VIEW_BOX}
+          >
+            <HouseIcon aria-hidden weight="fill" color="#ffffff" width={256} height={256} />
+          </SVGOverlay>
         ))}
       </Pane>
       <Pane name="replay-current" style={CURRENT_PANE}>
