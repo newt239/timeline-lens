@@ -36,6 +36,7 @@ type VideoOptions = {
   playback: Playback;
   aspect: VideoAspect;
   hiddenZones: HomeZone[];
+  showsActivity: boolean;
   showsCard: boolean;
   showsTime: boolean;
   onProgress: (progress: VideoProgress) => void;
@@ -440,6 +441,7 @@ export const recordReplayVideo = async ({
   playback,
   aspect,
   hiddenZones,
+  showsActivity,
   showsCard,
   showsTime,
   onProgress,
@@ -495,7 +497,7 @@ export const recordReplayVideo = async ({
   const segments = projectSegments(route);
   const drawCard = showsCard
     ? createReplayCard(
-        route.segments.map(({ activityType }) => activityType),
+        showsActivity ? route.segments.map(({ activityType }) => activityType) : [],
         showsTime,
       )
     : undefined;
