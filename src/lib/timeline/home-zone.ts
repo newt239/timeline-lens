@@ -4,7 +4,8 @@ import type { TimelineEntry } from "#/lib/timeline/types";
 
 export type HomeZone = { center: LatLng; radiusMeters: number };
 
-const ZONE_RADIUS_METERS = 5000;
+export const HOME_ZONE_RADII = [3000, 5000, 10_000] as const;
+export const DEFAULT_HOME_ZONE_RADIUS = 5000;
 const MAX_CENTER_OFFSET_RATIO = 0.8;
 const METERS_PER_DEGREE = 111_320;
 
@@ -30,25 +31,32 @@ export const buildHomeZones = (
   random: () => number = secureRandom,
 ): HomeZone[] => {
   const zones: HomeZone[] = [];
-  const coveredMeters = ZONE_RADIUS_METERS * MAX_CENTER_OFFSET_RATIO;
   for (const entry of entries) {
     if (entry.kind !== "visit" || entry.semanticType !== "HOME") {
       continue;
     }
     const home = entry.location;
-    if (zones.some(({ center }) => isInZone(home, { center, radiusMeters: coveredMeters }))) {
-      continue;
+    for (const radiusMeters of HOME_ZONE_RADII) {
+      const coveredMeters = radiusMeters * MAX_CENTER_OFFSET_RATIO;
+      const isCovered = zones.some(
+        (zone) =>
+          zone.radiusMeters === radiusMeters &&
+          isInZone(home, { center: zone.center, radiusMeters: coveredMeters }),
+      );
+      if (isCovered) {
+        continue;
+      }
+      const offsetMeters = coveredMeters * Math.sqrt(random());
+      const angle = 2 * Math.PI * random();
+      const lngScale = Math.cos((home.lat * Math.PI) / 180) * METERS_PER_DEGREE;
+      zones.push({
+        center: {
+          lat: home.lat + (offsetMeters * Math.sin(angle)) / METERS_PER_DEGREE,
+          lng: home.lng + (offsetMeters * Math.cos(angle)) / lngScale,
+        },
+        radiusMeters,
+      });
     }
-    const offsetMeters = coveredMeters * Math.sqrt(random());
-    const angle = 2 * Math.PI * random();
-    const lngScale = Math.cos((home.lat * Math.PI) / 180) * METERS_PER_DEGREE;
-    zones.push({
-      center: {
-        lat: home.lat + (offsetMeters * Math.sin(angle)) / METERS_PER_DEGREE,
-        lng: home.lng + (offsetMeters * Math.cos(angle)) / lngScale,
-      },
-      radiusMeters: ZONE_RADIUS_METERS,
-    });
   }
   return zones;
 };

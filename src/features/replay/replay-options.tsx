@@ -3,17 +3,24 @@ import type { ReactNode } from "react";
 import { Card, Switch, ToggleButton, ToggleButtonGroup } from "@heroui/react";
 
 import { setSearchParams, useSearchParams } from "#/lib/router";
+import { DEFAULT_HOME_ZONE_RADIUS, HOME_ZONE_RADII } from "#/lib/timeline/home-zone";
 
 const ZOOMS = [
   { id: "wide", label: "広め", offset: 0 },
   { id: "close", label: "近め", offset: 1 },
 ];
 
+const RADII = HOME_ZONE_RADII.map((meters) => ({ id: String(meters / 1000), meters }));
+const DEFAULT_RADIUS_ID = String(DEFAULT_HOME_ZONE_RADIUS / 1000);
+
 export const useReplayOptions = () => {
   const params = useSearchParams();
   const zoom = ZOOMS.find(({ id }) => id === params.get("zoom")) ?? ZOOMS[0]!;
+  const radius = RADII.find(({ id }) => id === params.get("radius"));
   return {
     follow: params.get("follow") !== "off",
+    homeRadiusId: radius?.id ?? DEFAULT_RADIUS_ID,
+    homeRadiusMeters: radius?.meters ?? DEFAULT_HOME_ZONE_RADIUS,
     isHomeBlurred: params.get("blur") !== "off",
     isPlaceShifted: params.get("shift") === "on",
     isSteady: params.get("steady") !== "off",
@@ -59,8 +66,16 @@ const OptionSwitch = ({
 type ReplayOptionsProps = { canBlurHome: boolean; canShiftPlaces: boolean };
 
 export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProps) => {
-  const { follow, isHomeBlurred, isPlaceShifted, isSteady, showsCard, showsTime, zoomId } =
-    useReplayOptions();
+  const {
+    follow,
+    homeRadiusId,
+    isHomeBlurred,
+    isPlaceShifted,
+    isSteady,
+    showsCard,
+    showsTime,
+    zoomId,
+  } = useReplayOptions();
   return (
     <Card>
       <Card.Header>
@@ -80,6 +95,30 @@ export const ReplayOptions = ({ canBlurHome, canShiftPlaces }: ReplayOptionsProp
         >
           自宅付近をぼかす
         </OptionSwitch>
+        <div className="flex items-center gap-3">
+          <span aria-hidden className="font-medium">
+            ぼかす半径
+          </span>
+          <ToggleButtonGroup
+            aria-label="ぼかす半径"
+            size="sm"
+            selectionMode="single"
+            disallowEmptySelection
+            isDisabled={!canBlurHome || !isHomeBlurred}
+            selectedKeys={new Set([homeRadiusId])}
+            onSelectionChange={(keys) => {
+              const [next = DEFAULT_RADIUS_ID] = [...keys].map(String);
+              setSearchParams({ radius: next === DEFAULT_RADIUS_ID ? undefined : next });
+            }}
+          >
+            {RADII.map(({ id }, index) => (
+              <ToggleButton key={id} id={id} className="tabular-nums">
+                {index > 0 && <ToggleButtonGroup.Separator />}
+                {id}km
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        </div>
         <OptionSwitch
           param="shift"
           defaultsTo="off"

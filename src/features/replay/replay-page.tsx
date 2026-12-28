@@ -63,9 +63,23 @@ const NO_ZONES: HomeZone[] = [];
 const NO_SHIFTS: PlaceShift[] = [];
 
 export const ReplayPage = ({ entries, homeZones, placeShifts, isDetailed }: Props) => {
-  const { follow, isHomeBlurred, isPlaceShifted, isSteady, showsCard, showsTime, zoomOffset } =
-    useReplayOptions();
-  const hiddenZones = isHomeBlurred ? homeZones : NO_ZONES;
+  const {
+    follow,
+    homeRadiusMeters,
+    isHomeBlurred,
+    isPlaceShifted,
+    isSteady,
+    showsCard,
+    showsTime,
+    zoomOffset,
+  } = useReplayOptions();
+  const hiddenZones = useMemo(
+    () =>
+      isHomeBlurred
+        ? homeZones.filter(({ radiusMeters }) => radiusMeters === homeRadiusMeters)
+        : NO_ZONES,
+    [homeRadiusMeters, homeZones, isHomeBlurred],
+  );
   const shifts = isPlaceShifted ? placeShifts : NO_SHIFTS;
   const route = useMemo(
     () => hideRouteZones(shiftRoute(buildRoute(entries), shifts), hiddenZones),
