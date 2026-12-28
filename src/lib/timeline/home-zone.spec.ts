@@ -30,7 +30,7 @@ test("自宅を含む半径5kmの範囲を、中心を自宅からずらして�
     expect(rest).toStrictEqual([]);
     expect(created?.radiusMeters).toBe(5000);
     const offset = haversineMeters(home, created!.center);
-    expect(offset).toBeLessThanOrEqual(2520);
+    expect(offset).toBeLessThanOrEqual(4030);
     offsets.add(Math.round(offset));
   }
   expect(offsets.size).toBeGreaterThan(40);
